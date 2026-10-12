@@ -154,8 +154,7 @@ sol.contract @C {
   // CHECK:         %[[SH:.*]] = yul.arith_shr %[[S]], %{{.*}}
   // CHECK:         %[[MASK:.*]] = yul.constant 255{{$}}
   // CHECK:         %[[M:.*]] = yul.and %[[SH]], %[[MASK]]
-  // CHECK:         %[[B:.*]] = yul.cmp ne, %[[M]], %{{.*}}
-  // CHECK:         yul.func_return %[[B]] : i256
+  // CHECK:         yul.func_return %[[M]] : i256
   sol.func @dynBool(%a: !sol.array<? x i1, Storage>, %i: ui256) -> i1 {
     %0 = sol.gep %a, %i : !sol.array<? x i1, Storage>, ui256, !sol.ptr<i1, Storage>
     %1 = sol.load %0 : !sol.ptr<i1, Storage>, i1

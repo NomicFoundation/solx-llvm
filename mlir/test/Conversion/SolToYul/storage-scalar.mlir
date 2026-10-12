@@ -84,8 +84,7 @@ module {
 // CHECK:         %[[L:.*]] = yul.arith_shr
 // CHECK:         %[[LM:.*]] = yul.constant 255{{$}}
 // CHECK:         %[[B:.*]] = yul.and %[[L]], %[[LM]]
-// CHECK:         %[[R:.*]] = yul.cmp ne, %[[B]], %{{.*}}
-// CHECK:         yul.func_return %[[R]]
+// CHECK:         yul.func_return %[[B]]
 #Contract = #sol<ContractKind Contract>
 module {
   sol.contract @C {

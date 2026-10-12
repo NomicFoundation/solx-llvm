@@ -1755,11 +1755,10 @@ Value evm::Builder::genCleanupPackedStorageValue(
   }
 
   if (auto intTy = dyn_cast<IntegerType>(eltTy)) {
-    // In packed storage, bool occupies one byte. Mask to the loaded storage
-    // byte before applying generic bool cleanup.
+    // A bool occupies one storage byte and is read unnormalized.
     if (intTy.getWidth() == 1) {
       APInt mask = APInt::getLowBitsSet(256, 8);
-      value = b.create<yul::AndOp>(loc, value, bExt.genI256Const(mask, loc));
+      return b.create<yul::AndOp>(loc, value, bExt.genI256Const(mask, loc));
     }
     return genIntCleanup(intTy.getWidth(), intTy.isSigned(), value, loc);
   }
@@ -3329,7 +3328,7 @@ Value evm::Builder::genCopyInline(Type srcTy, Type dstTy, Value srcAddr,
               Value dstAddr) {
             Value shifted = b.create<yul::ArithShrOp>(loc, slotVal, shiftBits);
             Value val = genCleanupPackedStorageValue(srcEltTy, shifted, loc);
-            genStore(val, dstAddr, dstDataLoc, loc);
+            genStore(genCleanup(srcEltTy, val, loc), dstAddr, dstDataLoc, loc);
           });
       return dstAddr;
     }
@@ -3346,9 +3345,7 @@ Value evm::Builder::genCopyInline(Type srcTy, Type dstTy, Value srcAddr,
             Value val = genLoad(srcAddr, srcDataLoc, loc);
             // Clean against the source type: the destination's cleanup accepts
             // values the source type cannot encode.
-            if (srcDataLoc == sol::DataLocation::CallData ||
-                srcEltTy != dstEltTy)
-              val = genCleanup(srcEltTy, val, loc, srcDataLoc);
+            val = genCleanup(srcEltTy, val, loc, srcDataLoc);
 
             // ExtFuncRef is not handled here, as it occupies a full slot in
             // array.
@@ -3430,6 +3427,12 @@ Value evm::Builder::genCopyInline(Type srcTy, Type dstTy, Value srcAddr,
       if (alignShift > 0)
         val =
             b.create<yul::ArithShrOp>(loc, val, bExt.genI256Const(alignShift));
+    } else if (srcIsStorage && dstIsStorage) {
+      // A storage-to-storage copy masks the word to its storage bytes.
+      if (sol::getNumBytes(dstTy) < 32)
+        val = b.create<yul::AndOp>(loc, val,
+                                   bExt.genI256Const(APInt::getLowBitsSet(
+                                       256, sol::getNumBytes(dstTy) * 8)));
     } else if (alignShift > 0) {
       if (srcDataLoc == sol::DataLocation::CallData)
         val = genCleanup(dstTy, val, loc, /*shouldRevert=*/true);
@@ -3441,7 +3444,7 @@ Value evm::Builder::genCopyInline(Type srcTy, Type dstTy, Value srcAddr,
         val =
             b.create<yul::ArithShlOp>(loc, val, bExt.genI256Const(alignShift));
     } else {
-      // Upstream array copies mask only packed elements to their width.
+      // An element alone in its slot is stored as its cleaned word.
       val = genCleanup(dstTy, val, loc, srcDataLoc);
     }
     genStore(val, dstAddr, dstDataLoc, loc);
