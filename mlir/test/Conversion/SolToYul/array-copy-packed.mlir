@@ -124,7 +124,8 @@ module {
 // CHECK:           yul.sstore
 // CHECK:         yul.for
 // CHECK:           %[[W:.*]] = yul.sload
-// CHECK:           yul.sstore %{{.*}}, %[[W]]
+// CHECK:           %[[CL:.*]] = yul.and %[[W]], %{{.*}}
+// CHECK:           yul.sstore %{{.*}}, %[[CL]]
 // CHECK-LABEL: yul.func @s2s_b17d_123 : () -> ()
 // CHECK:         %[[SRC:.*]] = yul.constant 12{{$}}
 // CHECK:         %[[DST:.*]] = yul.constant 13{{$}}
@@ -259,7 +260,8 @@ module {
 // CHECK:             %[[E:.*]] = yul.arith_shr %[[W]], %{{.*}}
 // CHECK:             %[[C128:.*]] = yul.constant 128
 // CHECK:             %[[L:.*]] = yul.arith_shl %[[E]], %[[C128]]
-// CHECK:             yul.mstore %{{.*}}, %[[L]]
+// CHECK:             %[[CL:.*]] = yul.and %[[L]], %{{.*}}
+// CHECK:             yul.mstore %{{.*}}, %[[CL]]
 // CHECK:         yul.if %{{.*}} -> i256 {
 // CHECK:         yul.func_return %[[P]] : i256
 // CHECK-LABEL: yul.func @s2m_b16d_81 : () -> i256
@@ -291,7 +293,8 @@ module {
 // CHECK:             %[[E:.*]] = yul.arith_shr %[[W]], %{{.*}}
 // CHECK:             %[[C232:.*]] = yul.constant 232
 // CHECK:             %[[L:.*]] = yul.arith_shl %[[E]], %[[C232]]
-// CHECK:             yul.mstore %{{.*}}, %[[L]]
+// CHECK:             %[[CL:.*]] = yul.and %[[L]], %{{.*}}
+// CHECK:             yul.mstore %{{.*}}, %[[CL]]
 // CHECK:         yul.if %{{.*}} -> i256 {
 // CHECK:         yul.func_return %[[P]] : i256
 // CHECK-LABEL: yul.func @s2m_b3s_72 : () -> i256
@@ -340,8 +343,10 @@ module {
 // CHECK:         yul.for
 // CHECK:           yul.for
 // CHECK:             %[[V:.*]] = yul.mload
+// CHECK-NEXT:        %[[HI:.*]] = yul.constant -340282366920938463463374607431768211456
+// CHECK-NEXT:        %[[CL:.*]] = yul.and %[[V]], %[[HI]]
 // CHECK-NEXT:        %[[C128:.*]] = yul.constant 128
-// CHECK-NEXT:        %[[R:.*]] = yul.arith_shr %[[V]], %[[C128]]
+// CHECK-NEXT:        %[[R:.*]] = yul.arith_shr %[[CL]], %[[C128]]
 // CHECK-NEXT:        %[[M:.*]] = yul.constant 340282366920938463463374607431768211455
 // CHECK-NEXT:        %[[E:.*]] = yul.and %[[R]], %[[M]]
 // CHECK:             yul.arith_shl %[[E]], %{{.*}}
@@ -372,8 +377,9 @@ module {
 // CHECK:         yul.for %{{.*}}, %arg0, %arg1, %{{.*}} :
 // CHECK:           yul.for
 // CHECK:             %[[V:.*]] = yul.mload
+// CHECK:             %[[CL:.*]] = yul.and %[[V]], %{{.*}}
 // CHECK:             %[[M:.*]] = yul.constant 255
-// CHECK:             %[[E:.*]] = yul.and %[[V]], %[[M]]
+// CHECK:             %[[E:.*]] = yul.and %[[CL]], %[[M]]
 // CHECK:             yul.arith_shl %[[E]], %{{.*}}
 // CHECK:           yul.sstore
 // CHECK:         yul.cmp ult, %{{.*}}, %[[LEN]]

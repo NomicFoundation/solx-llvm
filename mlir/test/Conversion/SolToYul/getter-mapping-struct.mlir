@@ -11,7 +11,7 @@
 // CHECK:           yul.add %[[BASE]], %c2_i256{{(_[0-9]+)?$}}
 // CHECK-NEXT:      %[[OFF1:.*]] = yul.constant 1
 // CHECK:           llvm.insertvalue %[[OFF1]], %{{.*}}[1]
-// CHECK:           %[[FLAG:.*]] = yul.cmp ne
+// CHECK:           %[[FLAG:.*]] = yul.and %{{.*}}, %c255_i256{{(_[0-9]+)?$}}
 // CHECK:           yul.add %[[BASE]], %c2_i256{{(_[0-9]+)?$}}
 // CHECK-NEXT:      %[[OFF2:.*]] = yul.constant 2
 // CHECK:           llvm.insertvalue %[[OFF2]], %{{.*}}[1]
