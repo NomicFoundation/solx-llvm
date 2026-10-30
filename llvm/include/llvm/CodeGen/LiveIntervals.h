@@ -70,6 +70,14 @@ class LiveIntervals {
   /// Live interval pointers for all the virtual registers.
   IndexedMap<LiveInterval *, VirtReg2IndexFunctor> VirtRegIntervals;
 
+  /// Indexed by block number. A block has been queued as live-out by the
+  /// current extendSegmentsToUses call iff its entry equals LiveOutTag.
+  SmallVector<unsigned, 0> LiveOutTags;
+
+  /// Tag for the current extendSegmentsToUses call, incremented on each call
+  /// so stale LiveOutTags entries never need clearing.
+  unsigned LiveOutTag = 0;
+
   /// Sorted list of instructions with register mask operands. Always use the
   /// 'r' slot, RegMasks are normal clobbers, not early clobbers.
   SmallVector<SlotIndex, 8> RegMaskSlots;
@@ -280,6 +288,7 @@ public:
     assert(unsigned(MBB->getNumber()) == RegMaskBlocks.size() &&
            "Blocks must be added in order.");
     RegMaskBlocks.push_back(std::make_pair(RegMaskSlots.size(), 0));
+    LiveOutTags.push_back(0);
   }
 
   SlotIndex InsertMachineInstrInMaps(MachineInstr &MI) {
