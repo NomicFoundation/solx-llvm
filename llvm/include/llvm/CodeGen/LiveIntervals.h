@@ -30,9 +30,11 @@
 #include "llvm/CodeGen/SlotIndexes.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/MC/LaneBitmask.h"
+#include "llvm/Support/Allocator.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/Recycler.h"
 #include <cassert>
 #include <cstdint>
 #include <utility>
@@ -66,6 +68,10 @@ class LiveIntervals {
 
   /// Special pool allocator for VNInfo's (LiveInterval val#).
   VNInfo::Allocator VNInfoAllocator;
+
+  BumpPtrAllocator RangeAllocator;
+  Recycler<LiveInterval> IntervalRecycler;
+  Recycler<LiveRange> RegUnitRangeRecycler;
 
   /// Live interval pointers for all the virtual registers.
   IndexedMap<LiveInterval *, VirtReg2IndexFunctor> VirtRegIntervals;
@@ -177,8 +183,10 @@ public:
 
   /// Interval removal.
   void removeInterval(Register Reg) {
-    auto &Interval = VirtRegIntervals[Reg];
-    delete Interval;
+    LiveInterval *&Interval = VirtRegIntervals[Reg];
+    assert(Interval && "removing a nonexistent interval");
+    Interval->~LiveInterval();
+    IntervalRecycler.Deallocate(RangeAllocator, Interval);
     Interval = nullptr;
   }
 
@@ -425,8 +433,7 @@ public:
     LiveRange *LR = RegUnitRanges[Unit];
     if (!LR) {
       // Compute missing ranges on demand.
-      // Use segment set to speed-up initial computation of the live range.
-      RegUnitRanges[Unit] = LR = new LiveRange(UseSegmentSetForPhysRegs);
+      RegUnitRanges[Unit] = LR = createRegUnitRange();
       computeRegUnitRange(*LR, Unit);
     }
     return *LR;
@@ -443,8 +450,12 @@ public:
   /// Remove computed live range for register unit \p Unit. Subsequent uses
   /// should rely on on-demand recomputation.
   void removeRegUnit(unsigned Unit) {
-    delete RegUnitRanges[Unit];
-    RegUnitRanges[Unit] = nullptr;
+    LiveRange *&LR = RegUnitRanges[Unit];
+    if (!LR)
+      return;
+    LR->~LiveRange();
+    RegUnitRangeRecycler.Deallocate(RangeAllocator, LR);
+    LR = nullptr;
   }
 
   /// Remove associated live ranges for the register units associated with \p
@@ -492,7 +503,8 @@ private:
   bool computeDeadValues(LiveInterval &LI,
                          SmallVectorImpl<MachineInstr *> *dead);
 
-  LLVM_ABI static LiveInterval *createInterval(Register Reg);
+  LLVM_ABI LiveInterval *createInterval(Register Reg);
+  LLVM_ABI LiveRange *createRegUnitRange();
 
   void printInstrs(raw_ostream &O) const;
   void dumpInstrs() const;
