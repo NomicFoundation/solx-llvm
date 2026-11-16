@@ -482,6 +482,10 @@ namespace llvm {
     /// may have grown since it was inserted).
     LLVM_ABI iterator addSegment(Segment S);
 
+    /// Add \p NewSegs, sorted by start, in one pass. Gives the same result as
+    /// calling addSegment() for each.
+    LLVM_ABI void addSegments(ArrayRef<Segment> NewSegs);
+
     /// Attempt to extend a value defined after @p StartIdx to include @p Use.
     /// Both @p StartIdx and @p Use should be in the same basic block. In case
     /// of subranges, an extension could be prevented by an explicit "undef"
