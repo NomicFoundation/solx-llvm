@@ -41,8 +41,6 @@
 
 namespace llvm {
 
-LLVM_ABI extern cl::opt<bool> UseSegmentSetForPhysRegs;
-
 class BitVector;
 class MachineBlockFrequencyInfo;
 class MachineDominatorTree;
