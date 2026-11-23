@@ -103,8 +103,11 @@ def int_evm_mstore8
                 [IntrWriteMem, IntrArgMemOnly, NoCapture<ArgIndex<0>>,
                  IntrNoCallback, IntrWillReturn]>;
 
-// Marks the free memory pointer's initializer.
-def int_evm_memoryguard : Intrinsic<[llvm_i256_ty], [], []>;
+// memoryguard(size) as in Yul: size plus the spill area, a multiple of 32 laid
+// out only at the end of codegen. ConstantRange::intrinsic gives its range.
+def int_evm_memoryguard
+    : DefaultAttrsIntrinsic<[llvm_i256_ty], [llvm_i256_ty],
+                            [IntrNoMem, IntrSpeculatable, ImmArg<ArgIndex<0>>]>;
 
 // Special getters that must not be relocated.
 def int_evm_msize : Intrinsic<[llvm_i256_ty], [], [IntrWillReturn]>;

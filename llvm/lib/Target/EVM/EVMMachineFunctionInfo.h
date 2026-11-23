@@ -28,6 +28,7 @@ struct EVMMachineFunctionInfo final : public yaml::MachineFunctionInfo {
   bool IsStackified = false;
   unsigned NumberOfParameters = 0;
   bool HasPushDeployAddress = false;
+  bool HasHeapConst = false;
 
   EVMMachineFunctionInfo() = default;
   explicit EVMMachineFunctionInfo(const llvm::EVMMachineFunctionInfo &MFI);
@@ -41,6 +42,7 @@ template <> struct MappingTraits<EVMMachineFunctionInfo> {
     YamlIO.mapOptional("isStackified", MFI.IsStackified, false);
     YamlIO.mapOptional("numberOfParameters", MFI.NumberOfParameters, 0);
     YamlIO.mapOptional("hasPushDeployAddress", MFI.HasPushDeployAddress, false);
+    YamlIO.mapOptional("hasHeapConst", MFI.HasHeapConst, false);
   }
 };
 } // end namespace yaml
@@ -64,6 +66,10 @@ class EVMMachineFunctionInfo final : public MachineFunctionInfo {
 
   /// True if MF has PushDeployAddress instruction.
   bool HasPushDeployAddress = false;
+
+  /// True if MF has HEAP_CONST instructions, which EVMFinalizeStackFrames
+  /// resolves.
+  bool HasHeapConst = false;
 
 public:
   explicit EVMMachineFunctionInfo(MachineFunction &MF) {}
@@ -109,6 +115,10 @@ public:
   void setHasPushDeployAddress(bool Val = true) { HasPushDeployAddress = Val; }
 
   bool getHasPushDeployAddress() const { return HasPushDeployAddress; }
+
+  void setHasHeapConst(bool Val = true) { HasHeapConst = Val; }
+
+  bool getHasHeapConst() const { return HasHeapConst; }
 };
 
 } // end namespace llvm

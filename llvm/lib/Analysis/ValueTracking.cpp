@@ -58,6 +58,9 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsAArch64.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
+// EVM local begin
+#include "llvm/IR/IntrinsicsEVM.h"
+// EVM local end
 #include "llvm/IR/IntrinsicsRISCV.h"
 #include "llvm/IR/IntrinsicsX86.h"
 #include "llvm/IR/LLVMContext.h"
@@ -2029,6 +2032,20 @@ static void computeKnownBitsFromOperator(const Operator *I,
           Known.Zero.setBitsFrom(KnownZeroFirstBit);
         break;
       }
+      // EVM local begin
+      // memoryguard(size) is size plus the spill area. The spill area is a
+      // multiple of 32 below 2^32, fixed only in codegen.
+      case Intrinsic::evm_memoryguard: {
+        KnownBits SpillArea(BitWidth);
+        SpillArea.Zero.setLowBits(5);
+        SpillArea.Zero.setBitsFrom(32);
+        Known = KnownBits::add(
+            KnownBits::makeConstant(
+                cast<ConstantInt>(II->getArgOperand(0))->getValue()),
+            SpillArea);
+        break;
+      }
+      // EVM local end
       case Intrinsic::vscale: {
         if (!II->getParent() || !II->getFunction())
           break;
@@ -3315,6 +3332,14 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
 
     if (auto *II = dyn_cast<IntrinsicInst>(I)) {
       switch (II->getIntrinsicID()) {
+      // EVM local begin
+      // memoryguard(size) is in [size, size + 2^32), which holds zero when size
+      // is zero or the spill area wraps it past 2^256, that is above -2^32.
+      case Intrinsic::evm_memoryguard: {
+        const APInt &Size = cast<ConstantInt>(II->getArgOperand(0))->getValue();
+        return !Size.isZero() && Size.ule(-APInt::getOneBitSet(BitWidth, 32));
+      }
+      // EVM local end
       case Intrinsic::sshl_sat:
       case Intrinsic::ushl_sat:
       case Intrinsic::abs:
@@ -9916,6 +9941,15 @@ static ConstantRange getRangeForIntrinsic(const IntrinsicInst &II,
     if (!II.getParent() || !II.getFunction())
       break;
     return getVScaleRange(II.getFunction(), Width);
+  // EVM local begin
+  case Intrinsic::evm_memoryguard: {
+    // memoryguard(size) produces [size, size + 2^32): size plus a spill area
+    // below 2^32.
+    const APInt &Size = cast<ConstantInt>(II.getArgOperand(0))->getValue();
+    return ConstantRange::getNonEmpty(Size,
+                                      Size + APInt::getOneBitSet(Width, 32));
+  }
+  // EVM local end
   default:
     break;
   }

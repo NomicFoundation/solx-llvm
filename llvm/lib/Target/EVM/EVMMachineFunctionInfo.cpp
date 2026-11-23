@@ -28,7 +28,8 @@ yaml::EVMMachineFunctionInfo::EVMMachineFunctionInfo(
     const llvm::EVMMachineFunctionInfo &MFI)
     : IsStackified(MFI.getIsStackified()),
       NumberOfParameters(MFI.getNumParams()),
-      HasPushDeployAddress(MFI.getHasPushDeployAddress()) {}
+      HasPushDeployAddress(MFI.getHasPushDeployAddress()),
+      HasHeapConst(MFI.getHasHeapConst()) {}
 
 void yaml::EVMMachineFunctionInfo::mappingImpl(yaml::IO &YamlIO) {
   MappingTraits<EVMMachineFunctionInfo>::mapping(YamlIO, *this);
@@ -39,4 +40,5 @@ void EVMMachineFunctionInfo::initializeBaseYamlFields(
   IsStackified = YamlMFI.IsStackified;
   NumberOfParameters = YamlMFI.NumberOfParameters;
   HasPushDeployAddress = YamlMFI.HasPushDeployAddress;
+  HasHeapConst = YamlMFI.HasHeapConst;
 }

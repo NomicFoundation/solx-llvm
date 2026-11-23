@@ -1,5 +1,5 @@
 ; REQUIRES: asserts
-; RUN: llc --debug-only=evm-stack-solver < %s 2>&1 | FileCheck %s
+; RUN: llc --debug-only=evm-stack-solver,evm-finalize-stack-frames < %s 2>&1 | FileCheck %s
 
 target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
 target triple = "evm-unknown-unknown"
@@ -7,7 +7,7 @@ target triple = "evm-unknown-unknown"
 ; Check that the stack solver detects no unreachable slots.
 
 ; CHECK-NOT: Unreachable slots found
-; CHECK: warning: allocated stack region size:
+; CHECK: Total stack size: 0
 
 declare void @llvm.evm.revert(ptr addrspace(1), i256) noreturn
 
@@ -197,6 +197,5 @@ remainder_join12933:                              ; preds = %"block_rt_101/7"
   ]
 }
 
-!llvm.module.flags = !{!0, !1}
-!0 = !{i32 1, !"evm-memory-guard", i64 128}
-!1 = !{i32 1, !"evm-stack-region-size", i64 32}
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"evm-memoryguard-size", i256 128}

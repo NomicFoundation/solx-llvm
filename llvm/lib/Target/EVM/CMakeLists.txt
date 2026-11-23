@@ -47,9 +47,9 @@ add_llvm_target(EVMCodeGen
   EVMCalculateModuleSize.cpp
   EVMConstantUnfolding.cpp
   EVMCodegenPrepare.cpp
+  EVMDiagnosticInfo.cpp
   EVMFinalizeStackFrames.cpp
   EVMFixIrreducibleControlFlow.cpp
-  EVMFoldMemoryGuard.cpp
   EVMFrameLowering.cpp
   EVMISelDAGToDAG.cpp
   EVMISelLowering.cpp
@@ -60,6 +60,7 @@ add_llvm_target(EVMCodeGen
   EVMMachineFunctionInfo.cpp
   EVMMarkRecursiveFunctions.cpp
   EVMMCInstLower.cpp
+  EVMOptimizeHeapConst.cpp
   EVMOptimizeLiveIntervals.cpp
   EVMPeephole.cpp
   EVMRegisterInfo.cpp

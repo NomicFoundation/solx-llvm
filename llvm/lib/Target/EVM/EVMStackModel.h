@@ -38,6 +38,7 @@ public:
     SK_Literal,
     SK_Register,
     SK_Symbol,
+    SK_HeapConst,
     SK_CallerReturn,
     SK_CalleeReturn,
     SK_CalleeSaved,
@@ -126,6 +127,31 @@ public:
 
   static bool classof(const StackSlot *S) {
     return S->getSlotKind() == SK_Symbol;
+  }
+};
+
+/// A slot containing HEAP_CONST fixed, factor, which EVMFinalizeStackFrames
+/// resolves to a constant.
+class HeapConstSlot final : public StackSlot {
+  APInt Fixed;
+  APInt Factor;
+
+public:
+  HeapConstSlot(const APInt &Fixed, const APInt &Factor)
+      : StackSlot(SK_HeapConst), Fixed(Fixed), Factor(Factor) {}
+  const APInt &getFixed() const { return Fixed; }
+  const APInt &getFactor() const { return Factor; }
+
+  bool isRematerializable() const override { return true; }
+  std::string toString() const override {
+    SmallString<64> FixedStr, FactorStr;
+    Fixed.toStringSigned(FixedStr);
+    Factor.toStringSigned(FactorStr);
+    return "heap_const(" + std::string(FixedStr.str()) + ", " +
+           std::string(FactorStr.str()) + ")";
+  }
+  static bool classof(const StackSlot *S) {
+    return S->getSlotKind() == SK_HeapConst;
   }
 };
 
@@ -266,6 +292,8 @@ class EVMStackModel {
   mutable DenseMap<std::pair<MCSymbol *, const MachineInstr *>,
                    std::unique_ptr<SymbolSlot>>
       SymbolStorage;
+  mutable DenseMap<std::pair<APInt, APInt>, std::unique_ptr<HeapConstSlot>>
+      HeapConstStorage;
   mutable DenseMap<const MachineInstr *, std::unique_ptr<CallerReturnSlot>>
       CallerReturnStorage;
 
@@ -384,6 +412,13 @@ public:
       SymbolStorage[Key] = std::make_unique<SymbolSlot>(S, MI);
     return SymbolStorage[Key].get();
   }
+  HeapConstSlot *getHeapConstSlot(const APInt &Fixed,
+                                  const APInt &Factor) const {
+    auto Key = std::make_pair(Fixed, Factor);
+    if (!HeapConstStorage.contains(Key))
+      HeapConstStorage[Key] = std::make_unique<HeapConstSlot>(Fixed, Factor);
+    return HeapConstStorage[Key].get();
+  }
   CallerReturnSlot *getCallerReturnSlot(const MachineInstr *Call) const {
     if (!CallerReturnStorage.contains(Call))
       CallerReturnStorage[Call] = std::make_unique<CallerReturnSlot>(Call);
@@ -425,7 +460,7 @@ public:
     auto Opc = MI.getOpcode();
     // If the virtual register has the only definition, ignore this instruction,
     // as we create literal slots from the immediate value at the register uses.
-    if (Opc == EVM::CONST_I256 &&
+    if ((Opc == EVM::CONST_I256 || Opc == EVM::HEAP_CONST) &&
         LIS.getInterval(MI.getOperand(0).getReg()).containsOneValue())
       return true;
     return Opc == EVM::ARGUMENT || Opc == EVM::RET || Opc == EVM::JUMP ||

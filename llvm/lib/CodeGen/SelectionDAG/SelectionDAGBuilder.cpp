@@ -5351,8 +5351,12 @@ void SelectionDAGBuilder::visitTargetIntrinsic(const CallInst &I,
     // Use TargetConstant instead of a regular constant for immarg.
     EVT VT = TLI.getValueType(DAG.getDataLayout(), Arg->getType(), true);
     if (const ConstantInt *CI = dyn_cast<ConstantInt>(Arg)) {
-      assert(CI->getBitWidth() <= 64 &&
+      // EVM local begin
+      // EVM selects i256 target constants, such as the memoryguard size.
+      assert((CI->getBitWidth() <= 64 ||
+              DAG.getTarget().getTargetTriple().isEVM()) &&
              "large intrinsic immediates not handled");
+      // EVM local end
       Ops.push_back(DAG.getTargetConstant(*CI, SDLoc(), VT));
     } else {
       Ops.push_back(

@@ -47,6 +47,7 @@ private:
     void emitConstant(const APInt &Val);
     void emitConstant(uint64_t Val);
     void emitSymbol(const MachineInstr *MI, MCSymbol *Symbol);
+    void emitHeapConst(const APInt &Fixed, const APInt &Factor);
     void emitFuncCall(const MachineInstr *MI);
     void emitRet(const MachineInstr *MI);
     void emitCondJump(const MachineInstr *MI, MachineBasicBlock *Target);

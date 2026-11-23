@@ -1258,6 +1258,22 @@ let isAsCheapAsAMove = 1, isReMaterializable = 1, isCodeGenOnly = 1, hasSideEffe
   }
 }
 
+// HEAP_CONST fixed, factor is the value fixed + factor * S, where S is the size
+// of the spill area, known only once EVMFinalizeStackFrames lays out the
+// frames. The factor lets EVMOptimizeHeapConst fold more arithmetic, e.g.:
+//   (HEAP_CONST 128, 1) + 32 = HEAP_CONST 160, 1
+//   96 - (HEAP_CONST 128, 1) = HEAP_CONST -32, -1
+//   200 - (HEAP_CONST -32, -1) = HEAP_CONST 232, 1
+let isAsCheapAsAMove = 1, isReMaterializable = 1, isCodeGenOnly = 1,
+    hasSideEffects = 0, BaseName = "HEAP_CONST" in {
+  def HEAP_CONST : NI<(outs GPR:$dst), (ins i256imm:$fixed, i256imm:$factor),
+                      [], false, "", 0, 0>;
+  def HEAP_CONST_S
+    : NI<(outs), (ins i256imm:$fixed, i256imm:$factor), [], true, "", 0, 0>;
+}
+
+def : Pat<(int_evm_memoryguard timm:$fixed), (HEAP_CONST timm:$fixed, 1)>;
+
 let isCodeGenOnly = 1, hasSideEffects = 1, isNotDuplicable = 1 in
 def PUSHDEPLOYADDRESS
   : NRI<(outs GPR:$res), (ins), [(set GPR:$res, (int_evm_pushdeployaddress))],
