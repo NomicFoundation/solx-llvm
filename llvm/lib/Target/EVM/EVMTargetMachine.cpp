@@ -54,6 +54,7 @@ extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeEVMTarget() {
   auto &PR = *PassRegistry::getPassRegistry();
   initializeEVMCodegenPreparePass(PR);
   initializeEVMAllocaHoistingPass(PR);
+  initializeEVMOptimizeHeapConstPass(PR);
   initializeEVMLinkRuntimePass(PR);
   initializeEVMOptimizeLiveIntervalsPass(PR);
   initializeEVMPeepholePass(PR);
@@ -151,7 +152,6 @@ void EVMTargetMachine::registerEarlyDefaultAliasAnalyses(AAManager &AAM) {
 void EVMTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
   PB.registerPipelineStartEPCallback(
       [](ModulePassManager &PM, OptimizationLevel Level) {
-        PM.addPass(EVMFoldMemoryGuardPass());
         PM.addPass(EVMLowerSetImmutablesPass());
         if (Level != OptimizationLevel::O0)
           PM.addPass(EVMInlinePolicyPass());
@@ -187,10 +187,6 @@ void EVMTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
   PB.registerPipelineParsingCallback(
       [](StringRef PassName, ModulePassManager &PM,
          ArrayRef<PassBuilder::PipelineElement>) {
-        if (PassName == "evm-fold-memory-guard") {
-          PM.addPass(EVMFoldMemoryGuardPass());
-          return true;
-        }
         if (PassName == "evm-lower-set-immutables") {
           PM.addPass(EVMLowerSetImmutablesPass());
           return true;
@@ -257,6 +253,7 @@ public:
   void addIRPasses() override;
   bool addGCPasses() override { return false; }
   bool addInstSelector() override;
+  void addMachineSSAOptimization() override;
   void addPostRegAlloc() override;
   void addMachineLateOptimization() override;
   void addPreEmitPass() override;
@@ -312,6 +309,11 @@ bool EVMPassConfig::addInstSelector() {
   // sees them in the wrong place.
   addPass(createEVMArgumentMove());
   return false;
+}
+
+void EVMPassConfig::addMachineSSAOptimization() {
+  addPass(createEVMOptimizeHeapConst());
+  TargetPassConfig::addMachineSSAOptimization();
 }
 
 void EVMPassConfig::addPostRegAlloc() {

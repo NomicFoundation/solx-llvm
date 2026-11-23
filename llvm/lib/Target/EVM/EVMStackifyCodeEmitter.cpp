@@ -128,6 +128,17 @@ void EVMStackifyCodeEmitter::CodeEmitter::emitSymbol(const MachineInstr *MI,
   verify(NewMI);
 }
 
+void EVMStackifyCodeEmitter::CodeEmitter::emitHeapConst(const APInt &Fixed,
+                                                        const APInt &Factor) {
+  StackHeight += 1;
+  LLVMContext &Context = MF.getFunction().getContext();
+  auto NewMI =
+      BuildMI(*CurMBB, CurMBB->end(), DebugLoc(), TII->get(EVM::HEAP_CONST_S))
+          .addCImm(ConstantInt::get(Context, Fixed))
+          .addCImm(ConstantInt::get(Context, Factor));
+  verify(NewMI);
+}
+
 void EVMStackifyCodeEmitter::CodeEmitter::emitLabelReference(
     const MachineInstr *Call) {
   assert(Call->getOpcode() == EVM::FCALL && "Unexpected call instruction");
@@ -541,6 +552,8 @@ void EVMStackifyCodeEmitter::emitStackPermutations(const Stack &TargetStack) {
           Emitter.emitConstant(L->getValue());
         } else if (const auto *S = dyn_cast<SymbolSlot>(Slot)) {
           Emitter.emitSymbol(S->getMachineInstr(), S->getSymbol());
+        } else if (const auto *HeapConst = dyn_cast<HeapConstSlot>(Slot)) {
+          Emitter.emitHeapConst(HeapConst->getFixed(), HeapConst->getFactor());
         } else if (const auto *CallRet = dyn_cast<CallerReturnSlot>(Slot)) {
           Emitter.emitLabelReference(CallRet->getCall());
         } else if (const auto *Spill = dyn_cast<RegisterSlot>(Slot)) {

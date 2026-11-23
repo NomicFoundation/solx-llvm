@@ -1,6 +1,6 @@
-# RUN: not --crash llc -x mir -run-pass=evm-finalize-stack-frames < %s 2>&1 | FileCheck %s
+# RUN: not llc -x mir -run-pass=evm-finalize-stack-frames -o /dev/null < %s 2>&1 | FileCheck %s
 
-# CHECK: LLVM ERROR: Total stack size: 32 is larger than the allocated stack region size: 0
+# CHECK: error: the spills of '{{.*}}' take 32 bytes, but its memory-unsafe assembly leaves no memory for them
 
 --- |
   source_filename = "test.ll"
