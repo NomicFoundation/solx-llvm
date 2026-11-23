@@ -23,6 +23,7 @@ bool llvm::isLinkerPseudoMI(const MachineInstr &MI) {
 }
 bool llvm::isPushOrDupLikeMI(const MachineInstr &MI) {
   return isLinkerPseudoMI(MI) || MI.getOpcode() == EVM::CONST_I256 ||
+         MI.getOpcode() == EVM::HEAP_CONST ||
          MI.getOpcode() == EVM::COPY_I256 ||
          MI.getOpcode() == EVM::IMPLICIT_DEF;
 }
@@ -162,6 +163,9 @@ StackSlot *EVMStackModel::getStackSlot(const MachineOperand &MO) const {
     assert(DefMI && "Dead valno in interval");
     if (DefMI->getOpcode() == EVM::CONST_I256)
       return getLiteralSlot(DefMI->getOperand(1).getCImm()->getValue());
+    if (DefMI->getOpcode() == EVM::HEAP_CONST)
+      return getHeapConstSlot(DefMI->getOperand(1).getCImm()->getValue(),
+                              DefMI->getOperand(2).getCImm()->getValue());
   }
   return getRegisterSlot(MO.getReg());
 }
@@ -215,6 +219,12 @@ void EVMStackModel::processMI(const MachineInstr &MI) {
   if (Opc == EVM::CONST_I256) {
     MIInputMap[&MI] =
         Stack(1, getLiteralSlot(MI.getOperand(1).getCImm()->getValue()));
+    return;
+  }
+  if (Opc == EVM::HEAP_CONST) {
+    MIInputMap[&MI] =
+        Stack(1, getHeapConstSlot(MI.getOperand(1).getCImm()->getValue(),
+                                  MI.getOperand(2).getCImm()->getValue()));
     return;
   }
   if (isLinkerPseudoMI(MI)) {

@@ -31,7 +31,6 @@ add_llvm_target_unittest(EVMTests
   BytecodeSize.cpp
   EmitToMemoryBufferWithDbg.cpp
   EVMLinkerTest.cpp
-  SpillRegion.cpp
   StackShuffler.cpp
   StackModel.cpp
   )

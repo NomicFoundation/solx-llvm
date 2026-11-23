@@ -112,6 +112,15 @@ void DiagnosticInfoResourceLimit::print(DiagnosticPrinter &DP) const {
      << ") in function '" << getFunction() << '\'';
 }
 
+// EVM local begin
+void DiagnosticInfoEVMSpillArea::print(DiagnosticPrinter &DP) const {
+  DP << "the spills of '" << M.getModuleIdentifier() << "' take " << Size
+     << " bytes";
+  if (getSeverity() == DS_Error)
+    DP << ", but its memory-unsafe assembly leaves no memory for them";
+}
+// EVM local end
+
 void DiagnosticInfoDebugMetadataVersion::print(DiagnosticPrinter &DP) const {
   DP << "ignoring debug info with an invalid version (" << getMetadataVersion()
      << ") in " << getModule();

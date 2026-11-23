@@ -1,0 +1,277 @@
+# RUN: llc -x mir -run-pass=evm-optimize-heap-const < %s | FileCheck %s
+
+# The add folds into HEAP_CONST 160, and its operands, used by nothing else, are
+# erased.
+
+# CHECK-LABEL: name: add{{$}}
+# CHECK-NOT: CONST_I256 i256 32,
+# CHECK-NOT: HEAP_CONST i256 128,
+# CHECK: [[ADD:%[0-9]+]]:gpr = HEAP_CONST i256 160, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[ADD]]
+
+# Each add folds in turn, into HEAP_CONST 160 and then HEAP_CONST 192. The first
+# fold's HEAP_CONST is erased with the operands.
+
+# CHECK-LABEL: name: chain{{$}}
+# CHECK-NOT: CONST_I256 i256 32,
+# CHECK-NOT: HEAP_CONST i256 {{128|160}},
+# CHECK: [[CHAIN:%[0-9]+]]:gpr = HEAP_CONST i256 192, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[CHAIN]]
+
+# The disjoint or folds into HEAP_CONST 132. The HEAP_CONST it reads stays for
+# the first store, and the constant is erased.
+
+# CHECK-LABEL: name: or_shared{{$}}
+# CHECK: [[HEAP:%[0-9]+]]:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, [[HEAP]]
+# CHECK-NOT: CONST_I256 i256 4,
+# CHECK: [[OR:%[0-9]+]]:gpr = HEAP_CONST i256 132, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[OR]]
+
+# x - 32 = (128 - 32) + S.
+
+# CHECK-LABEL: name: sub{{$}}
+# CHECK-NOT: HEAP_CONST i256 128,
+# CHECK: [[SUB:%[0-9]+]]:gpr = HEAP_CONST i256 96, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[SUB]]
+
+# 96 - x = (96 - 128) - S.
+
+# CHECK-LABEL: name: sub_from_constant{{$}}
+# CHECK-NOT: HEAP_CONST i256 128,
+# CHECK: [[NEG:%[0-9]+]]:gpr = HEAP_CONST i256 -32, i256 -1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[NEG]]
+
+# 200 - (96 - x) = (200 - (96 - 128)) + S, as the second sub negates the factor
+# again.
+
+# CHECK-LABEL: name: sub_from_constant_twice{{$}}
+# CHECK-NOT: HEAP_CONST i256 {{128|-32}},
+# CHECK: [[TWICE:%[0-9]+]]:gpr = HEAP_CONST i256 232, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[TWICE]]
+
+# The add in bb.2 comes after bb.1 in the layout but before it in the control
+# flow, so it folds first and the add in bb.1 then folds onto its result.
+
+# CHECK-LABEL: name: chain_across_blocks{{$}}
+# CHECK-LABEL: bb.1:
+# CHECK: [[ACROSS:%[0-9]+]]:gpr = HEAP_CONST i256 192, i256 1, implicit-def dead $arguments
+# CHECK: MSTORE killed %{{[0-9]+}}, killed [[ACROSS]]
+# CHECK-LABEL: bb.2:
+# CHECK-NOT: HEAP_CONST
+
+--- |
+  target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
+  target triple = "evm-unknown-unknown"
+
+  declare i256 @llvm.evm.memoryguard(i256 immarg)
+
+  define void @add() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    %addr = add i256 %heap, 32
+    store i256 %addr, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    ret void
+  }
+
+  define void @chain() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    %first = add i256 %heap, 32
+    %second = add i256 %first, 32
+    store i256 %second, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    ret void
+  }
+
+  define void @or_shared() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    %addr = or disjoint i256 %heap, 4
+    store i256 %heap, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    store i256 %addr, ptr addrspace(1) inttoptr (i256 96 to ptr addrspace(1))
+    ret void
+  }
+
+  define void @sub() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    %addr = sub i256 %heap, 32
+    store i256 %addr, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    ret void
+  }
+
+  define void @sub_from_constant() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    %value = sub i256 96, %heap
+    store i256 %value, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    ret void
+  }
+
+  define void @sub_from_constant_twice() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    %first = sub i256 96, %heap
+    %second = sub i256 200, %first
+    store i256 %second, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    ret void
+  }
+
+  define void @chain_across_blocks() {
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    br label %second
+
+  first:
+    %b = add i256 %a, 32
+    store i256 %b, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    ret void
+
+  second:
+    %a = add i256 %heap, 32
+    br label %first
+  }
+
+...
+---
+name:            add
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    %0:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %1:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %2:gpr = ADD killed %1, killed %0, implicit-def dead $arguments
+    %3:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %3, killed %2, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+...
+---
+name:            chain
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    %0:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %1:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %2:gpr = ADD killed %1, %0, implicit-def dead $arguments
+    %3:gpr = ADD killed %2, killed %0, implicit-def dead $arguments
+    %4:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %4, killed %3, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+...
+---
+name:            or_shared
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    %0:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %1:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %1, %0, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    %2:gpr = CONST_I256 i256 4, implicit-def dead $arguments
+    %3:gpr = disjoint OR %0, killed %2, implicit-def dead $arguments
+    %4:gpr = CONST_I256 i256 96, implicit-def dead $arguments
+    MSTORE killed %4, killed %3, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 96 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+...
+---
+name:            sub
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    %0:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %1:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %2:gpr = SUB killed %0, killed %1, implicit-def dead $arguments
+    %3:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %3, killed %2, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+...
+---
+name:            sub_from_constant
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    %0:gpr = CONST_I256 i256 96, implicit-def dead $arguments
+    %1:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %2:gpr = SUB killed %0, killed %1, implicit-def dead $arguments
+    %3:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %3, killed %2, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+...
+---
+name:            sub_from_constant_twice
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    %0:gpr = CONST_I256 i256 96, implicit-def dead $arguments
+    %1:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %2:gpr = SUB killed %0, killed %1, implicit-def dead $arguments
+    %3:gpr = CONST_I256 i256 200, implicit-def dead $arguments
+    %4:gpr = SUB killed %3, killed %2, implicit-def dead $arguments
+    %5:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %5, killed %4, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+...
+---
+name:            chain_across_blocks
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0 (%ir-block.0):
+    successors: %bb.2
+    liveins: $arguments
+
+    %0:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    JUMP %bb.2, implicit-def dead $arguments
+
+  bb.1:
+    %3:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %4:gpr = ADD killed %2, killed %3, implicit-def dead $arguments
+    %5:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %5, killed %4, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    RET implicit-def dead $arguments
+
+  bb.2:
+    successors: %bb.1
+
+    %1:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %2:gpr = ADD killed %0, killed %1, implicit-def dead $arguments
+    JUMP %bb.1, implicit-def dead $arguments
+...

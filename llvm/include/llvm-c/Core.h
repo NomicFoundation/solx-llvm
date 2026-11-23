@@ -652,6 +652,30 @@ LLVM_C_ABI char *LLVMGetDiagInfoDescription(LLVMDiagnosticInfoRef DI);
 LLVM_C_ABI LLVMDiagnosticSeverity
 LLVMGetDiagInfoSeverity(LLVMDiagnosticInfoRef DI);
 
+// EVM local begin
+/**
+ * Return whether the DiagnosticInfo reports the size of the spill area of an
+ * EVM module, and store that size in \p Size if it does.
+ *
+ * @see DiagnosticInfoEVMSpillArea
+ */
+LLVM_C_ABI LLVMBool LLVMGetEVMSpillAreaSize(LLVMDiagnosticInfoRef DI,
+                                            uint64_t *Size);
+
+/**
+ * Set the diagnostic handler of this context to one that passes only the
+ * spill area of an EVM module to \p Handler and leaves every other diagnostic
+ * to the context, which exits on an error. LLVMContextSetDiagnosticHandler
+ * called afterwards on the same context only changes the context this handler
+ * passes to \p Handler.
+ *
+ * @see DiagnosticInfoEVMSpillArea
+ */
+LLVM_C_ABI void LLVMContextSetEVMSpillAreaHandler(LLVMContextRef C,
+                                                  LLVMDiagnosticHandler Handler,
+                                                  void *DiagnosticContext);
+// EVM local end
+
 LLVM_C_ABI unsigned LLVMGetMDKindIDInContext(LLVMContextRef C, const char *Name,
                                              unsigned SLen);
 LLVM_C_ABI unsigned LLVMGetMDKindID(const char *Name, unsigned SLen);

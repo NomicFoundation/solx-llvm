@@ -13,13 +13,16 @@
 #include "EVMAliasAnalysis.h"
 #include "EVM.h"
 #include "llvm/Analysis/ValueTracking.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsEVM.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/PatternMatch.h"
 #include <optional>
 
 using namespace llvm;
+using namespace llvm::PatternMatch;
 
 #define DEBUG_TYPE "evm-aa"
 
@@ -41,18 +44,43 @@ ImmutablePass *llvm::createEVMExternalAAWrapperPass() {
   return new EVMExternalAAWrapper();
 }
 
+// Returns the base of a binary operation with a constant c and Offset moved by
+// c, or nullptr and Offset for any other value:
+//   X + c, c + X, X | c with no common bits = X, Offset + c
+//   X - c = X, Offset - c
+// TODO: Support more instructions.
+static std::pair<const Value *, APInt>
+accumulateConstantOffset(const Value *V, const APInt &Offset) {
+  if (!isa<BinaryOperator>(V))
+    return {nullptr, Offset};
+
+  const Value *Base = nullptr;
+  const APInt *C = nullptr;
+
+  // V might not be canonicalized with the constant second, so an add-like
+  // operation is checked with the constant on either side.
+  if (match(V, m_AddLike(m_Value(Base), m_APInt(C))) ||
+      match(V, m_AddLike(m_APInt(C), m_Value(Base))))
+    return {Base, Offset + C->sext(Offset.getBitWidth())};
+
+  if (match(V, m_Sub(m_Value(Base), m_APInt(C))))
+    return {Base, Offset - C->sext(Offset.getBitWidth())};
+  return {nullptr, Offset};
+}
+
 // Get the base pointer and the offset by looking through the
 // ptrtoint+arithmetic+inttoptr sequence.
 static std::pair<const Value *, APInt>
-getBaseWithOffset(const Value *V, unsigned BitWidth, unsigned MaxLookup = 6) {
-  auto Offset = APInt::getZero(BitWidth);
-
+getBaseWithOffset(const Value *V, unsigned BitWidth, unsigned MaxLookup = 32) {
   // Bail out if this is not an inttoptr instruction.
   if (!isa<IntToPtrInst>(V))
-    return {nullptr, Offset};
+    return {nullptr, APInt::getZero(BitWidth)};
 
   V = cast<IntToPtrInst>(V)->getOperand(0);
 
+  // Every constant on the way has the width of the inttoptr operand.
+  auto Offset =
+      APInt::getZero(std::max(BitWidth, V->getType()->getScalarSizeInBits()));
   for (unsigned I = 0; I < MaxLookup; ++I) {
     // If this is a ptrtoint, get the operand and stop the lookup.
     if (const auto *PtrToInt = dyn_cast<PtrToIntInst>(V)) {
@@ -60,37 +88,11 @@ getBaseWithOffset(const Value *V, unsigned BitWidth, unsigned MaxLookup = 6) {
       break;
     }
 
-    // We only handle binary operations.
-    const auto *BOp = dyn_cast<BinaryOperator>(V);
-    if (!BOp)
+    auto [Base, NewOffset] = accumulateConstantOffset(V, Offset);
+    if (!Base)
       break;
-
-    // With constant operand.
-    const auto *CI = dyn_cast<ConstantInt>(BOp->getOperand(1));
-    if (!CI)
-      break;
-
-    auto Val = CI->getValue();
-
-    // If the value is larger than the current bitwidth, extend the offset
-    // and remember the new bitwidth.
-    if (Val.getBitWidth() > BitWidth) {
-      BitWidth = Val.getBitWidth();
-      Offset = Offset.sext(BitWidth);
-    } else {
-      // Otherwise, extend the value to the current bitwidth.
-      Val = Val.sext(BitWidth);
-    }
-
-    // TODO: CPR-1652 Support more instructions.
-    if (BOp->getOpcode() == Instruction::Add)
-      Offset += Val;
-    else if (BOp->getOpcode() == Instruction::Sub)
-      Offset -= Val;
-    else
-      break;
-
-    V = BOp->getOperand(0);
+    V = Base;
+    Offset = NewOffset;
   }
   return {V, Offset};
 }
@@ -113,6 +115,28 @@ static std::optional<APInt> getConstStartLoc(const MemoryLocation &Loc,
   }
 
   return std::nullopt;
+}
+
+// Whether ConstStart + ConstSize is before Base + Offset, using the range of
+// Base, such as memoryguard's or a masked storage index's. Only a sum as wide
+// as the pointer, BitWidth, is its address, as inttoptr truncates a wider one.
+static bool endsBeforeBasedLoc(const APInt &ConstStart, LocationSize ConstSize,
+                               const Value *Base, const APInt &Offset,
+                               unsigned BitWidth) {
+  if (!Base || !ConstSize.isPrecise() || Offset.getBitWidth() != BitWidth ||
+      !Base->getType()->isIntegerTy(Offset.getBitWidth()) ||
+      ConstStart.getBitWidth() != Offset.getBitWidth())
+    return false;
+
+  // A sum that can wrap past 2^256 gives a range that starts at zero.
+  APInt BasedLocStart = computeConstantRange(Base, /*ForSigned=*/false)
+                            .add(ConstantRange(Offset))
+                            .getUnsignedMin();
+
+  bool Overflow = false;
+  APInt ConstLocEnd = ConstStart.uadd_ov(
+      APInt(ConstStart.getBitWidth(), ConstSize.getValue()), Overflow);
+  return !Overflow && ConstLocEnd.ule(BasedLocStart);
 }
 
 AliasResult EVMAAResult::alias(const MemoryLocation &LocA,
@@ -164,6 +188,13 @@ AliasResult EVMAAResult::alias(const MemoryLocation &LocA,
   if (!StartA || !StartB) {
     auto [BaseA, OffsetA] = getBaseWithOffset(LocA.Ptr, BitWidth);
     auto [BaseB, OffsetB] = getBaseWithOffset(LocB.Ptr, BitWidth);
+
+    // A constant location that ends before a based location does not alias it.
+    if (StartA && endsBeforeBasedLoc(*StartA, SizeA, BaseB, OffsetB, BitWidth))
+      return AliasResult::NoAlias;
+    if (StartB && endsBeforeBasedLoc(*StartB, SizeB, BaseA, OffsetA, BitWidth))
+      return AliasResult::NoAlias;
+
     if (!BaseA || !BaseB || BaseA != BaseB)
       return AAResultBase::alias(LocA, LocB, AAQI, I);
 
@@ -186,21 +217,14 @@ AliasResult EVMAAResult::alias(const MemoryLocation &LocA,
 
   bool HasImpreciseSize = !SizeA.isPrecise() || !SizeB.isPrecise();
 
-  // If heap locations are the same, they either must or partially alias based
-  // on the size of locations.
+  // Heap locations that start at the same address must alias, whatever their
+  // sizes.
   if (StartAVal == StartBVal) {
     // If either of the memory references is empty, it doesn't matter what the
     // pointer values are.
     if (SizeA.isZero() || SizeB.isZero())
       return AliasResult::NoAlias;
-
-    // If both sizes are imprecise, we can't say for sure if they must or
-    // partially alias, so be conservative and forward the query.
-    if (HasImpreciseSize)
-      return AAResultBase::alias(LocA, LocB, AAQI, I);
-    if (SizeA == SizeB)
-      return AliasResult::MustAlias;
-    return AliasResult::PartialAlias;
+    return AliasResult::MustAlias;
   }
 
   // Handle the case where one of the sizes is imprecise.
@@ -235,7 +259,17 @@ AliasResult EVMAAResult::alias(const MemoryLocation &LocA,
   if (!DoesOverlap(StartAVal, StartAVal + SizeA.getValue(), StartBVal) &&
       !DoesOverlap(StartBVal, StartBVal + SizeB.getValue(), StartAVal))
     return AliasResult::NoAlias;
-  return AliasResult::PartialAlias;
+
+  // As in BasicAA, the offset is set when the location that starts later lies
+  // inside the other one.
+  AliasResult Result = AliasResult::PartialAlias;
+  APInt Offset = StartBVal - StartAVal;
+  APInt EndA = StartAVal + SizeA.getValue();
+  APInt EndB = StartBVal + SizeB.getValue();
+  bool Nested = Offset.isNegative() ? EndA.sle(EndB) : EndB.sle(EndA);
+  if (Nested && Offset.isSignedIntN(32))
+    Result.setOffset(Offset.getSExtValue());
+  return Result;
 }
 
 ModRefInfo EVMAAResult::getArgModRefInfo(const CallBase *Call,

@@ -11,9 +11,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "EVM.h"
+#include "EVMMachineFunctionInfo.h"
 #include "EVMTargetMachine.h"
 #include "MCTargetDesc/EVMMCTargetDesc.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
+#include "llvm/IR/IntrinsicsEVM.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
 using namespace llvm;
@@ -91,6 +93,11 @@ void EVMDAGToDAGISel::Select(SDNode *Node) {
     ReplaceNode(Node, CallResults);
     return;
   }
+
+  case ISD::INTRINSIC_WO_CHAIN:
+    if (Node->getConstantOperandVal(0) == Intrinsic::evm_memoryguard)
+      MF->getInfo<EVMMachineFunctionInfo>()->setHasHeapConst();
+    break;
 
   default:
     break;

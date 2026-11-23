@@ -1,6 +1,6 @@
 # RUN: llc -x mir -run-pass=evm-finalize-stack-frames < %s | FileCheck %s
 
-# The memory guard is the region's base.
+# The memoryguard size is where the frames start.
 
 --- |
   source_filename = "test.ll"
@@ -11,9 +11,8 @@
     ret void
   }
 
-  !llvm.module.flags = !{!0, !1}
-  !0 = !{i32 1, !"evm-memory-guard", i64 256}
-  !1 = !{i32 1, !"evm-stack-region-size", i64 64}
+  !llvm.module.flags = !{!0}
+  !0 = !{i32 1, !"evm-memoryguard-size", i256 256}
 
 ...
 ---

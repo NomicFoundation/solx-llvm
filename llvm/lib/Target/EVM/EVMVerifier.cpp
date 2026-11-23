@@ -14,6 +14,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "EVM.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/InstVisitor.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Intrinsics.h"
@@ -100,14 +101,20 @@ void EVMVerifierImpl::visitMemSetInst(MemSetInst &MSI) {
 }
 
 void EVMVerifierImpl::visitIntrinsicInst(IntrinsicInst &II) {
-  Check(II.getIntrinsicID() != Intrinsic::evm_memoryguard,
-        "EVM memoryguard must be folded before codegen, run "
-        "evm-fold-memory-guard",
-        II);
   Check(II.getIntrinsicID() != Intrinsic::evm_setimmutable,
         "EVM setimmutable must be lowered before codegen, run "
         "evm-lower-set-immutables",
         II);
+  // The frames start at the flag's size, and the optimizer took every
+  // memoryguard to start there too.
+  if (II.getIntrinsicID() == Intrinsic::evm_memoryguard) {
+    const auto *FlagSize = mdconst::extract_or_null<ConstantInt>(
+        II.getModule()->getModuleFlag(EVMMemoryGuardSizeFlag));
+    Check(FlagSize && APInt::isSameValue(
+                          FlagSize->getValue(),
+                          cast<ConstantInt>(II.getArgOperand(0))->getValue()),
+          "EVM memoryguard size must equal the evm-memoryguard-size flag", II);
+  }
 }
 
 bool EVMVerifierImpl::verify(Module &M) {
