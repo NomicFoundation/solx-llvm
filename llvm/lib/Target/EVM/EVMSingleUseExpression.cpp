@@ -225,6 +225,12 @@ static bool shouldRematerialize(const MachineInstr &Def,
   }
 
   if (Opcode == EVM::ADD) {
+    // A result with several definitions flows into a merge, so the original
+    // stays and the copy adds a second ADD.
+    const Register DefReg = Def.getOperand(0).getReg();
+    if (!MRI.hasOneDef(DefReg))
+      return false;
+
     MachineInstr *DefI1 =
         getVRegDef(Def.getOperand(1).getReg(), &Def, MRI, LIS);
     MachineInstr *DefI2 =
@@ -232,20 +238,17 @@ static bool shouldRematerialize(const MachineInstr &Def,
     if (!DefI1 || !DefI2)
       return false;
 
-    MachineInstr *DefBase = nullptr;
+    Register BaseReg;
     if (DefI1->getOpcode() == EVM::CONST_I256)
-      DefBase = DefI2;
+      BaseReg = Def.getOperand(2).getReg();
     else if (DefI2->getOpcode() == EVM::CONST_I256)
-      DefBase = DefI1;
+      BaseReg = Def.getOperand(1).getReg();
     else
       return false;
 
-    const Register BaseReg = DefBase->getOperand(0).getReg();
-    if (DefBase != MRI.getUniqueVRegDef(BaseReg))
-      return false;
-
-    const Register DefReg = Def.getOperand(0).getReg();
-    if (&Def != MRI.getUniqueVRegDef(DefReg))
+    // The clone reads the base register at the use, so the base needs a
+    // single definition. A constant register with several definitions is fine.
+    if (!MRI.hasOneDef(BaseReg))
       return false;
 
     LiveInterval &DefLI = LIS.getInterval(DefReg);
@@ -480,7 +483,8 @@ static MachineInstr *rematerializeCheapDef(
   }
 
   // If that was the last use of the original, delete the original.
-  // Move or clone corresponding DBG_VALUEs to the 'Insert' location.
+  // FIXME: nothing moves or clones DBG_VALUEs here, so debug values
+  // referencing the original go stale.
   if (IsDead) {
     LLVM_DEBUG(dbgs() << " - Deleting original\n");
     SlotIndex Idx = LIS.getInstructionIndex(Def).getRegSlot();
