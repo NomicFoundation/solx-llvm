@@ -278,6 +278,42 @@ TEST_F(EVMLinkerTest, Assembly) {
   EXPECT_EQ(Binary.count(LibAddr), 3U);
   EXPECT_EQ(Binary.count(StringRef(MD.data(), MD.size())), 5U);
 
+  // The layout reports each input's exact offset. The text of a previously
+  // assembled input equals its whole bytecode, metadata included, so the
+  // expected offsets follow from the dependency bytecode sizes, counted
+  // back from the metadata offset, which ends the bytecode.
+  const auto BufSize = [](const LLVMEVMAssembleResult &Res) {
+    return LLVMGetBufferSize(Res.Bytecode);
+  };
+
+  EXPECT_EQ(A_deployed.NumInputs, 1U);
+  EXPECT_EQ(A_deployed.InputOffsets[0], 0U);
+  EXPECT_EQ(A_deployed.MetadataOffset + MD.size(), BufSize(A_deployed));
+
+  EXPECT_EQ(A.NumInputs, 2U);
+  EXPECT_EQ(A.InputOffsets[0], 0U);
+  EXPECT_EQ(A.MetadataOffset, BufSize(A));
+  EXPECT_EQ(A.InputOffsets[1], BufSize(A) - BufSize(A_deployed));
+
+  // 'D' and 'A_deployed' pack back to back before the metadata, and 'A' is
+  // passed but never referenced, so it is left out.
+  EXPECT_EQ(R_deployed.NumInputs, 4U);
+  EXPECT_EQ(R_deployed.InputOffsets[0], 0U);
+  EXPECT_EQ(R_deployed.MetadataOffset + MD.size(), BufSize(R_deployed));
+  EXPECT_EQ(R_deployed.InputOffsets[3],
+            R_deployed.MetadataOffset - BufSize(A_deployed));
+  EXPECT_EQ(R_deployed.InputOffsets[1],
+            R_deployed.InputOffsets[3] - BufSize(D));
+  EXPECT_EQ(R_deployed.InputOffsets[2], UINT64_MAX);
+
+  // Every input of 'R' is referenced and packs in input order.
+  EXPECT_EQ(R.NumInputs, 4U);
+  EXPECT_EQ(R.InputOffsets[0], 0U);
+  EXPECT_EQ(R.MetadataOffset, BufSize(R));
+  EXPECT_EQ(R.InputOffsets[3], BufSize(R) - BufSize(A_deployed));
+  EXPECT_EQ(R.InputOffsets[2], R.InputOffsets[3] - BufSize(A));
+  EXPECT_EQ(R.InputOffsets[1], R.InputOffsets[2] - BufSize(R_deployed));
+
   LLVMDisposeAssembleResultEVM(&A_deployed);
   LLVMDisposeAssembleResultEVM(&A);
   LLVMDisposeAssembleResultEVM(&D_deployed);
