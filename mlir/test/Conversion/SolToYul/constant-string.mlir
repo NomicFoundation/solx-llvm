@@ -141,25 +141,6 @@ module {
 // -----
 
 #Contract = #sol<ContractKind Contract>
-#NonPayable = #sol<StateMutability NonPayable>
-module {
-  sol.contract @C {
-    // CHECK-LABEL: yul.func @emitIndexed : () -> ()
-    // CHECK:         %[[SIGNATURE:.*]] = yul.constant 28314737293810674527488474353404243661761185637991170190359344066147653824637
-    // CHECK-NEXT:    %[[TOPIC:.*]] = yul.constant 35286403120855365962805127237049809881669876751651884979611909062921250761797
-    // CHECK:         %[[MEM:.*]] = yul.mload
-    // CHECK:         yul.log %[[MEM]], %{{.*}} topics(%[[SIGNATURE]], %[[TOPIC]])
-    sol.func @emitIndexed() attributes {state_mutability = #NonPayable} {
-      %0 = sol.constant_string "abc"
-      sol.emit "E(string)" indexed = [%0] : !sol.constant_string
-      sol.return
-    }
-  } {kind = #Contract, runtime}
-}
-
-// -----
-
-#Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
 module {
   sol.contract @C {

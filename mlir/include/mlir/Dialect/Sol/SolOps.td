@@ -199,7 +199,7 @@ def Sol_AddModOp : Sol_ModOp<"addmod">;
 def Sol_MulModOp : Sol_ModOp<"mulmod">;
 
 def Sol_Keccak256Op : Sol_Op<"keccak256"> {
-  let arguments = (ins Sol_StringType:$addr);
+  let arguments = (ins Sol_AggType:$addr);
   let results = (outs Sol_FixedBytesType:$result);
 
   let hasCanonicalizeMethod = 1;
