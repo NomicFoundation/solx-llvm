@@ -1021,7 +1021,7 @@ LogicalResult ContractOp::verify() {
 LogicalResult ContractOp::verifyRegions() {
   // The creation code keeps the immutables in consecutive memory cells and
   // dispatches no call. Receive and fallback run in the runtime code, a
-  // constructor in the creation code.
+  // constructor and the initializer in the creation code.
   uint64_t position = 0;
   for (ImmutableOp immutable : getBody()->getOps<ImmutableOp>()) {
     if (immutable.getIndex() != position)
@@ -1031,10 +1031,14 @@ LogicalResult ContractOp::verifyRegions() {
     ++position;
   }
   if (getRuntime()) {
-    for (FuncOp fn : getBody()->getOps<FuncOp>())
-      if (fn.getKind() == FunctionKind::Constructor)
+    for (FuncOp fn : getBody()->getOps<FuncOp>()) {
+      std::optional<FunctionKind> kind = fn.getKind();
+      if (kind == FunctionKind::Constructor ||
+          kind == FunctionKind::Initializer)
         return emitOpError("expects function '")
-               << fn.getSymName() << "' of kind Constructor in creation code";
+               << fn.getSymName() << "' of kind "
+               << stringifyFunctionKind(*kind) << " in creation code";
+    }
     return success();
   }
   for (FuncOp fn : getBody()->getOps<FuncOp>()) {
