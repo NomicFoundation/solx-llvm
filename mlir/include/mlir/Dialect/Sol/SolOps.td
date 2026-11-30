@@ -86,13 +86,12 @@ def Sol_ContractCastOp : Sol_Op<"contract_cast",
 }
 
 // This operation can panic.
-def Sol_EnumCastOp : Sol_Op<"enum_cast",
-  [DeclareOpInterfaceMethods<CastOpInterface>]
->{
+def Sol_EnumCastOp : Sol_Op<"enum_cast"> {
   let arguments = (ins Sol_Int:$inp);
   let results = (outs Sol_Int:$out);
 
   let assemblyFormat = "$inp attr-dict `:` type($inp) `to` type($out)";
+  let hasVerifier = 1;
 }
 
 // TODO: folder

@@ -341,7 +341,10 @@ struct EnumCastOpLowering
 
   LogicalResult rewriteCleaned(sol::EnumCastOp op, ConversionPatternRewriter &r,
                                Value val) const {
-    if (isa<sol::EnumType>(op.getType())) {
+    // The operand cleaning has already range-checked an enum source. Only a
+    // cast that changes the type needs the check against the result type.
+    if (isa<sol::EnumType>(op.getType()) &&
+        op.getInp().getType() != op.getType()) {
       Location loc = op.getLoc();
       evm::Builder evmB(getModule(op), r, loc);
       val = evmB.genCleanup(op.getType(), val, loc);
