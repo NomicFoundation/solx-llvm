@@ -1092,6 +1092,10 @@ bool CopyOp::takesConstantString(OpOperand &operand) {
          dstTy.getDataLocation() == DataLocation::Storage;
 }
 
+bool EncodeOp::takesConstantString(OpOperand &operand) {
+  return operand.getOperandNumber() < getIns().size();
+}
+
 bool RevertOp::takesConstantString(OpOperand &operand) { return getCall(); }
 
 bool RequireOp::takesConstantString(OpOperand &operand) { return getCall(); }
@@ -1159,9 +1163,25 @@ LogicalResult ConcatOp::canonicalize(ConcatOp op, PatternRewriter &rewriter) {
 // EncodeOp
 //===----------------------------------------------------------------------===//
 
-// A packed encoding of constant strings is a literal of their bytes, so a hash
-// of it folds like the hash of a literal.
+// The selector of a string literal signature is known at compile time, so the
+// signature needs no memory and its hash no KECCAK256. A packed encoding of
+// constant strings is a literal of their bytes, so a hash of it folds like the
+// hash of a literal.
 LogicalResult EncodeOp::canonicalize(EncodeOp op, PatternRewriter &rewriter) {
+  if (Value selector = op.getSelector())
+    if (auto literal = selector.getDefiningOp<StringLitOp>()) {
+      APInt hash = wordFromDigest(llvm::KECCAK::KECCAK_256(literal.getValue()));
+      auto wordTy =
+          IntegerType::get(op.getContext(), 32, IntegerType::Unsigned);
+      Value word = rewriter.create<ConstantOp>(
+          op.getLoc(), wordTy,
+          IntegerAttr::get(wordTy, hash.extractBits(32, 224)));
+      Value bytes = rewriter.create<BytesCastOp>(
+          op.getLoc(), FixedBytesType::get(op.getContext(), 4), word);
+      rewriter.modifyOpInPlace(op,
+                               [&] { op.getSelectorMutable().assign(bytes); });
+      return success();
+    }
   if (!op.getPacked())
     return failure();
   std::optional<std::string> bytes = getConstantStringBytes(op.getIns());
