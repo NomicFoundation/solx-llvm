@@ -314,6 +314,27 @@ module {
 
 module {
   sol.contract @C {
+    // CHECK-LABEL: yul.func @encode_signature : (i256, i256) -> i256
+    // CHECK:         %[[P:.*]] = yul.add %{{.*}}, %c32_i256
+    // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.ui256(%arg1,
+    // CHECK:         %[[SIG:.*]] = yul.add %arg0, %c32_i256
+    // CHECK:         %[[LEN:.*]] = yul.mload %arg0
+    // CHECK:         %[[HASH:.*]] = yul.keccak256 %[[SIG]], %[[LEN]]
+    // CHECK:         %[[SEL:.*]] = yul.and %[[HASH]],
+    // CHECK:         %[[DATA:.*]] = yul.and %{{.*}},
+    // CHECK:         %[[WORD:.*]] = yul.or %[[DATA]], %[[SEL]]
+    // CHECK:         yul.mstore %[[P]], %[[WORD]]
+    sol.func @encode_signature(%arg0: !sol.string<Memory>, %arg1: ui256) -> !sol.string<Memory> {
+      %0 = sol.encode selector(%arg0 : !sol.string<Memory>) %arg1 : (ui256) -> !sol.string<Memory>
+      sol.return %0 : !sol.string<Memory>
+    }
+  } {kind = #sol<ContractKind Contract>, runtime}
+}
+
+// -----
+
+module {
+  sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.ext_func_ref$_$_ui256_$returnsui256_$ : (!llvm.struct<(i256, i256)>, i256) -> i256
     // CHECK:         %[[F:.*]] = yul.or
     // CHECK:         %[[W:.*]] = yul.arith_shl %[[F]], %c64_i256
