@@ -134,6 +134,19 @@ sol.contract @C {
 // -----
 
 #Contract = #sol<ContractKind Contract>
+#Initializer = #sol<FunctionKind Initializer>
+
+// The state variable initializer runs in the creation code.
+// expected-error @below {{'sol.contract' op expects function 'i' of kind Initializer in creation code}}
+sol.contract @C {
+  sol.func @i() attributes {kind = #Initializer} {
+    sol.return
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
 
 sol.contract @C {
