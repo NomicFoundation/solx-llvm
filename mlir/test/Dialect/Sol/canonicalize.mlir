@@ -64,6 +64,27 @@ sol.contract @C {
     sol.return %0 : !sol.fixedbytes<32>
   }
 
+  // CHECK-LABEL: sol.func @literalSignature(
+  // CHECK-SAME:    %[[ARG:.*]]: ui256
+  // CHECK-NEXT:    %[[WORD:.*]] = sol.constant 3017696395 : ui32
+  // CHECK-NEXT:    %[[SELECTOR:.*]] = sol.bytes_cast %[[WORD]] : ui32 to !sol.fixedbytes<4>
+  // CHECK-NEXT:    %[[ENC:.*]] = sol.encode selector(%[[SELECTOR]] : !sol.fixedbytes<4>) %[[ARG]] : (ui256) -> !sol.string<Memory>
+  // CHECK-NEXT:    sol.return %[[ENC]] : !sol.string<Memory>
+  sol.func @literalSignature(%arg0: ui256) -> !sol.string<Memory> {
+    %0 = sol.string_lit "f(uint256)" -> !sol.string<Memory>
+    %1 = sol.encode selector(%0 : !sol.string<Memory>) %arg0 : (ui256) -> !sol.string<Memory>
+    sol.return %1 : !sol.string<Memory>
+  }
+
+  // CHECK-LABEL: sol.func @signatureArgument(
+  // CHECK-SAME:    %[[SIG:.*]]: !sol.string<Memory>, %[[ARG:.*]]: ui256
+  // CHECK-NEXT:    %[[ENC:.*]] = sol.encode selector(%[[SIG]] : !sol.string<Memory>) %[[ARG]] : (ui256) -> !sol.string<Memory>
+  // CHECK-NEXT:    sol.return %[[ENC]] : !sol.string<Memory>
+  sol.func @signatureArgument(%arg0: !sol.string<Memory>, %arg1: ui256) -> !sol.string<Memory> {
+    %0 = sol.encode selector(%arg0 : !sol.string<Memory>) %arg1 : (ui256) -> !sol.string<Memory>
+    sol.return %0 : !sol.string<Memory>
+  }
+
   // CHECK-LABEL: sol.func @encodedAndHashed(
   // CHECK-NEXT:    %[[HASH:.*]] = sol.constant 35286403120855365962805127237049809881669876751651884979611909062921250761797 : ui256
   // CHECK-NEXT:    %[[LIT:.*]] = sol.constant_string "abc"
