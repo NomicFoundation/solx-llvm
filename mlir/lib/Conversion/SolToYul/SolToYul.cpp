@@ -1249,9 +1249,18 @@ struct Keccak256OpLowering : public OpConversionPattern<sol::Keccak256Op> {
     Type ty = op.getAddr().getType();
     sol::DataLocation dataLoc = sol::getDataLocation(ty);
 
-    Value dataLen = evmB.genLoad(adaptor.getAddr(), dataLoc);
-    auto dataSlot = evmB.genDataAddrPtr(adaptor.getAddr(), ty);
-    r.replaceOpWithNewOp<yul::Keccak256Op>(op, dataSlot, dataLen);
+    if (isa<sol::StringType>(ty) && dataLoc == sol::DataLocation::Memory) {
+      Value dataLen = evmB.genLoad(adaptor.getAddr(), dataLoc);
+      auto dataSlot = evmB.genDataAddrPtr(adaptor.getAddr(), ty);
+      r.replaceOpWithNewOp<yul::Keccak256Op>(op, dataSlot, dataLen);
+      return success();
+    }
+
+    Value scratchStart = evmB.genFreePtr();
+    Value scratchEnd = evmB.genABIEncodingPacked(
+        TypeRange{ty}, ValueRange{adaptor.getAddr()}, scratchStart, loc);
+    Value scratchSize = r.create<yul::SubOp>(loc, scratchEnd, scratchStart);
+    r.replaceOpWithNewOp<yul::Keccak256Op>(op, scratchStart, scratchSize);
 
     return success();
   }
@@ -3656,25 +3665,6 @@ struct EmitOpLowering : public OpConversionPattern<sol::EmitOp> {
     for (Value origIdxArg : op.getIndexedArgs()) {
       Type origTy = origIdxArg.getType();
       Value val = remappedOperands[argIdx++];
-
-      // Constant string indexed arg: topic = keccak256 of its bytes.
-      if (isa<sol::ConstantStringType>(origTy)) {
-        StringRef bytes =
-            cast<sol::ConstantStringOp>(origIdxArg.getDefiningOp()).getValue();
-        indexedArgs.push_back(bExt.genI256Const(evm::keccak256AsAPInt(bytes)));
-        continue;
-      }
-
-      // Reference-type indexed arg: topic = keccak256(packed_encode(arg)).
-      if (isa<sol::StringType, sol::ArrayType, sol::StructType>(origTy)) {
-        Value scratchStart = evmB.genFreePtr();
-        Value scratchEnd = evmB.genABIEncodingPacked(
-            TypeRange{origTy}, ValueRange{val}, scratchStart, loc);
-        Value scratchSize = r.create<yul::SubOp>(loc, scratchEnd, scratchStart);
-        indexedArgs.push_back(
-            r.create<yul::Keccak256Op>(loc, scratchStart, scratchSize));
-        continue;
-      }
 
       // Value-type indexed arg: cleanup-and-widen to i256 (LogOp expects i256
       // topics).

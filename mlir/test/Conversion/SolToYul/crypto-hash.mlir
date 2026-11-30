@@ -21,6 +21,57 @@ module {
 // -----
 
 #Contract = #sol<ContractKind Contract>
+#View = #sol<StateMutability View>
+module {
+  sol.contract @C {
+    // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.packed.inplace.struct$_$_ui256_$_string$_Storage_$_$_$_Storage_$ : (i256, i256) -> i256
+    // CHECK-NEXT:    ^bb0(%{{.*}}: i256, %[[DST:.*]]: i256):
+    // CHECK:         %[[W:.*]] = yul.sload
+    // CHECK:         yul.mstore %[[DST]], %[[W]]
+    // CHECK:         %[[LEN:.*]] = yul.func_call @__sol.storage_string_length
+    // CHECK:         yul.func_call @__sol.copy_string_bytes.storage.memory(%{{.*}}, %{{.*}}, %[[LEN]], %{{.*}})
+    // CHECK-LABEL: yul.func @keccakStorage : () -> i256
+    // CHECK:         %[[BUF:.*]] = yul.mload
+    // CHECK:         %[[END:.*]] = yul.func_call @__sol.abi_encode_tuple.packed.inplace.struct$_$_ui256_$_string$_Storage_$_$_$_Storage_$(%{{.*}}, %[[BUF]])
+    // CHECK:         %[[SIZE:.*]] = yul.sub %[[END]], %[[BUF]]
+    // CHECK:         %[[H:.*]] = yul.keccak256 %[[BUF]], %[[SIZE]]
+    // CHECK:         yul.func_return %[[H]]
+    sol.state_var @s slot 0 offset 0 : !sol.struct<(ui256, !sol.string<Storage>), Storage>
+    sol.func @keccakStorage() -> !sol.fixedbytes<32> attributes {state_mutability = #View} {
+      %0 = sol.addr_of @s : !sol.struct<(ui256, !sol.string<Storage>), Storage>
+      %1 = "sol.keccak256"(%0) : (!sol.struct<(ui256, !sol.string<Storage>), Storage>) -> !sol.fixedbytes<32>
+      sol.return %1 : !sol.fixedbytes<32>
+    }
+  } {kind = #Contract, runtime}
+}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+#Pure = #sol<StateMutability Pure>
+module {
+  sol.contract @C {
+    // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.packed.inplace.array$_dyn_ui8_$_CallData_$ : (!llvm.struct<(i256, i256)>, i256) -> i256
+    // CHECK:         body {
+    // CHECK:           %[[E:.*]] = yul.calldataload
+    // CHECK:           %[[C:.*]] = yul.and %[[E]],
+    // CHECK:           yul.mstore %{{.*}}, %[[C]]
+    // CHECK-LABEL: yul.func @keccakCalldata : (!llvm.struct<(i256, i256)>) -> i256
+    // CHECK:         %[[BUF:.*]] = yul.mload
+    // CHECK:         %[[END:.*]] = yul.func_call @__sol.abi_encode_tuple.packed.inplace.array$_dyn_ui8_$_CallData_$(%{{.*}}, %[[BUF]])
+    // CHECK:         %[[SIZE:.*]] = yul.sub %[[END]], %[[BUF]]
+    // CHECK:         %[[H:.*]] = yul.keccak256 %[[BUF]], %[[SIZE]]
+    // CHECK:         yul.func_return %[[H]]
+    sol.func @keccakCalldata(%arg0: !sol.array<? x ui8, CallData>) -> !sol.fixedbytes<32> attributes {state_mutability = #Pure} {
+      %0 = "sol.keccak256"(%arg0) : (!sol.array<? x ui8, CallData>) -> !sol.fixedbytes<32>
+      sol.return %0 : !sol.fixedbytes<32>
+    }
+  } {kind = #Contract, runtime}
+}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
 module {
   sol.contract @C {
