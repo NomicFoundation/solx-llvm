@@ -802,8 +802,13 @@ void EVMStackSolver::runPropagation() {
     for (auto [Latch, Header] : Backedges) {
       const Stack &HeaderEntryStack = StackModel.getMBBEntryStack(Header);
       const Stack &LatchExitStack = StackModel.getMBBExitStack(Latch);
-      if (all_of(HeaderEntryStack, [LatchExitStack](const StackSlot *Slot) {
-            return is_contained(LatchExitStack, Slot);
+      // Ignore slots the code emitter can materialize at the jump site:
+      // requiring them from the latch can make the fixpoint oscillate
+      // forever, since each re-propagation may keep a different (but
+      // equally valid) set of rematerializable slots in the header entry.
+      if (all_of(HeaderEntryStack, [&LatchExitStack](const StackSlot *Slot) {
+            return Slot->isRematerializable() || isSpillReg(Slot) ||
+                   is_contained(LatchExitStack, Slot);
           }))
         continue;
 
