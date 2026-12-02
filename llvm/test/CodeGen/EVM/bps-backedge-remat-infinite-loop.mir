@@ -1,0 +1,89 @@
+# RUN: llc -x mir -mtriple=evm -run-pass=evm-backward-propagation-stackification < %s
+
+# Reduced from NomicFoundation/solx issue #959.
+# Before the fix, EVMStackSolver::runPropagation looped forever on the
+# backedge of this loop. The propagated header entry stack alternated
+# between keeping the constant 18446744073709551615 and another slot, so
+# the latch exit stack never contained all header entry slots and the
+# loop subgraph was re-propagated endlessly. The backedge check now
+# ignores rematerializable slots, which the code emitter can push at the
+# jump site anyway.
+
+---
+name:            __entry
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 1
+body:             |
+  bb.0:
+    successors: %bb.1(0x80000000)
+    liveins: $arguments, $value_stack
+
+    %0:gpr = IMPLICIT_DEF
+    %1:gpr = IMPLICIT_DEF
+    %2:gpr = IMPLICIT_DEF
+    %3:gpr = IMPLICIT_DEF
+    %4:gpr = IMPLICIT_DEF
+
+  bb.1:
+    successors: %bb.3(0x40000000), %bb.2(0x40000000)
+    liveins: $value_stack
+
+    %5:gpr = IMPLICIT_DEF
+    %6:gpr = IMPLICIT_DEF
+    JUMP_UNLESS %bb.3, undef %6, implicit-def $arguments, implicit-def $value_stack
+
+  bb.2:
+    successors: %bb.4(0x80000000)
+    liveins: $value_stack
+
+    JUMP %bb.4, implicit-def $arguments
+
+  bb.3:
+    successors: %bb.4(0x80000000)
+    liveins: $value_stack
+
+
+  bb.4:
+    successors: %bb.5(0x7ffff800), %bb.6(0x00000800)
+    liveins: $value_stack
+
+    %7:gpr = CONST_I256 i256 18446744073709551615, implicit-def dead $arguments, implicit-def $value_stack
+    %8:gpr = SIGNEXTEND undef %7, undef %6, implicit-def dead $arguments, implicit-def $value_stack
+    %9:gpr = AND %8, %7, implicit-def dead $arguments, implicit-def $value_stack
+    %10:gpr = CONST_I256 i256 0, implicit-def dead $arguments, implicit-def $value_stack
+    %11:gpr = AND %3, %10, implicit-def dead $arguments, implicit-def $value_stack
+    %12:gpr = IMPLICIT_DEF
+    %13:gpr = IMPLICIT_DEF
+    SSTORE undef %13, undef %12, implicit-def dead $arguments, implicit-def $value_stack :: (store (s256), align 4, addrspace 5)
+    %14:gpr = CONST_I256 i256 1, implicit-def dead $arguments, implicit-def $value_stack
+    %2:gpr = OR %2, %14, implicit-def dead $arguments, implicit-def $value_stack
+    %15:gpr = CONST_I256 i256 1, implicit-def dead $arguments, implicit-def $value_stack
+    %16:gpr = AND %6, %15, implicit-def dead $arguments, implicit-def $value_stack
+    %3:gpr = OR %16, %9, implicit-def dead $arguments, implicit-def $value_stack
+    %17:gpr = CONST_I256 i256 18446744073709551615, implicit-def dead $arguments, implicit-def $value_stack
+    %18:gpr = OR %5, undef %17, implicit-def dead $arguments, implicit-def $value_stack
+    %19:gpr = AND %18, %17, implicit-def dead $arguments, implicit-def $value_stack
+    %20:gpr = SIGNEXTEND %19, %1, implicit-def dead $arguments, implicit-def $value_stack
+    %21:gpr = XOR %11, undef %20, implicit-def dead $arguments, implicit-def $value_stack
+    %22:gpr = XOR %21, %13, implicit-def dead $arguments, implicit-def $value_stack
+    %23:gpr = CONST_I256 i256 0, implicit-def dead $arguments, implicit-def $value_stack
+    %24:gpr = AND %4, %23, implicit-def dead $arguments, implicit-def $value_stack
+    %25:gpr = COPY_I256 %12, implicit-def $arguments
+    %4:gpr = COPY_I256 %0, implicit-def $arguments
+    JUMPI %bb.6, %24, implicit-def $arguments
+
+  bb.5:
+    successors: %bb.1(0x80000000)
+    liveins: $value_stack
+
+    JUMP %bb.1, implicit-def $arguments
+
+  bb.6:
+    liveins: $value_stack
+
+    %26:gpr = IMPLICIT_DEF
+    MSTORE undef %26, %20, implicit-def dead $arguments, implicit-def $value_stack :: (store (s256), align 1, addrspace 1)
+    RETURN undef %26, %26, implicit-def dead $arguments, implicit-def $value_stack
+...
