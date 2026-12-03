@@ -1,5 +1,5 @@
 ; REQUIRES: asserts
-; RUN: llc --cgp-verify-bfi-updates=false --debug-only=evm-stack-solver < %s 2>&1 | FileCheck %s
+; RUN: llc --cgp-verify-bfi-updates=false --debug-only=evm-stack-solver,evm-finalize-stack-frames < %s 2>&1 | FileCheck %s
 
 target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
 target triple = "evm-unknown-unknown"
@@ -9,8 +9,7 @@ declare void @llvm.evm.revert(ptr addrspace(1), i256) noreturn
 declare i256 @checked_mul_uint8(i256)
 
 ; Check that the stack solver detects unreachable slots, generates spills for them, and
-; succesfully compiles the function. Also, check that we allocated the exact amount of
-; stack space needed for the function, without any warnings about allocated stack region size.
+; succesfully compiles the function with five spill slots.
 
 ; CHECK: Unreachable slots found: 20, iteration: 1
 ; CHECK: Spilling 1 registers
@@ -22,7 +21,7 @@ declare i256 @checked_mul_uint8(i256)
 ; CHECK: Spilling 1 registers
 ; CHECK: Unreachable slots found: 2, iteration: 5
 ; CHECK: Spilling 1 registers
-; CHECK-NOT: warning: allocated stack region size:
+; CHECK: Total stack size: 160
 
 define fastcc i256 @fun_test_462(i256 %0) unnamed_addr {
 entry:
@@ -247,6 +246,5 @@ if_join318:                                       ; preds = %if_join309
   br label %for_increment273
 }
 
-!llvm.module.flags = !{!0, !1}
-!0 = !{i32 1, !"evm-memory-guard", i64 128}
-!1 = !{i32 1, !"evm-stack-region-size", i64 160}
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"evm-memoryguard-size", i256 128}

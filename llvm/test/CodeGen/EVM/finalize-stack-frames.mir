@@ -1,19 +1,28 @@
 # RUN: llc -x mir -run-pass=evm-finalize-stack-frames < %s | FileCheck %s
+# RUN: llc -x mir -run-pass=evm-finalize-stack-frames -o /dev/null < %s 2>&1 | FileCheck %s --check-prefix=REMARK
+
+# The frames take 96 bytes from size 128, so HEAP_CONST 128, 1 is 128 + 96 and
+# HEAP_CONST -32, -1 is -32 - 96.
+
+# REMARK: remark: the spills of '{{.*}}' take 96 bytes
 
 --- |
   source_filename = "test.ll"
   target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
   target triple = "evm"
 
-  !llvm.module.flags = !{!0, !1}
-  !0 = !{i32 1, !"evm-memory-guard", i64 128}
-  !1 = !{i32 1, !"evm-stack-region-size", i64 96}
+  !llvm.module.flags = !{!0}
+  !0 = !{i32 1, !"evm-memoryguard-size", i256 128}
 
   define void @foo() {
     ret void
   }
 
   define void @bar() {
+    ret void
+  }
+
+  define void @baz() {
     ret void
   }
 
@@ -68,6 +77,31 @@ body:             |
     ; CHECK-NEXT: PUSH1_S i256 192
     ; CHECK-NEXT: PseudoRET
     PUSH_FRAME %stack.0
+    PseudoRET
+
+...
+---
+name:            baz
+alignment:       1
+machineFunctionInfo:
+  isStackified:    true
+  numberOfParameters: 0
+  hasPushDeployAddress: false
+  hasHeapConst:    true
+body:             |
+  bb.0 (%ir-block.0):
+    liveins: $arguments
+
+    ; CHECK-LABEL: name: baz
+    ; CHECK: liveins: $arguments
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: PUSH1_S i256 224
+    ; CHECK-NEXT: PUSH2_S i256 256
+    ; CHECK-NEXT: PUSH32_S i256 -128
+    ; CHECK-NEXT: PseudoRET
+    HEAP_CONST_S i256 128, i256 1
+    HEAP_CONST_S i256 160, i256 1
+    HEAP_CONST_S i256 -32, i256 -1
     PseudoRET
 
 ...

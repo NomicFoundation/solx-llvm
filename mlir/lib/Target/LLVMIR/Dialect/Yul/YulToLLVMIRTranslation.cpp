@@ -838,13 +838,10 @@ LogicalResult ObjectTranslation::emitBuiltin(Operation &op,
         return success();
       })
       .Case([&](yul::MemGuardOp op) {
-        // The size starts at zero; the driver rewrites it when the backend
-        // asks for a spill area.
-        llvmModule.addModuleFlag(llvm::Module::Error, "evm-memory-guard",
-                                 op.getSize().getZExtValue());
-        llvmModule.addModuleFlag(llvm::Module::Error, "evm-stack-region-size",
-                                 0u);
-        return mapResult(genIntrCall(evm_memoryguard, {}));
+        llvmModule.addModuleFlag(llvm::Module::Error, "evm-memoryguard-size",
+                                 builder.getInt(op.getSize()));
+        return mapResult(
+            genIntrCall(evm_memoryguard, {builder.getInt(op.getSize())}));
       })
       .Case([&](yul::AllocaOp op) {
         llvm::AllocaInst *alloca = builder.CreateAlloca(

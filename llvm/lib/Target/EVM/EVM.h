@@ -47,10 +47,13 @@ unsigned constexpr PUSH = 3;
 unsigned constexpr MLOAD = 3;
 } // namespace EVMCOST
 
-// Module flags describing the stack region: its base is the front end's
-// memory guard, its size is set by the driver on a spill retry.
-constexpr StringLiteral EVMMemoryGuardFlag = "evm-memory-guard";
-constexpr StringLiteral EVMStackRegionSizeFlag = "evm-stack-region-size";
+// The size of the front end's memoryguard, where the frames start. A module
+// with memory-unsafe assembly has none. The frames take the size from this flag
+// and not from the evm.memoryguard call, because the optimizer deletes that
+// call once nothing reads the free memory pointer, and the module can still
+// spill then. The frames must still start at the size, since code may use the
+// memory below it at fixed addresses, as deploy code does for immutables.
+constexpr StringLiteral EVMMemoryGuardSizeFlag = "evm-memoryguard-size";
 
 // LLVM IR passes.
 FunctionPass *createEVMCodegenPreparePass();
@@ -65,6 +68,7 @@ FunctionPass *createEVMAllocaHoistingPass();
 ModulePass *createEVMLinkRuntimePass();
 
 // Late passes.
+FunctionPass *createEVMOptimizeHeapConst();
 FunctionPass *createEVMOptimizeLiveIntervals();
 FunctionPass *createEVMSingleUseExpression();
 FunctionPass *createEVMSplitCriticalEdges();
@@ -82,6 +86,7 @@ ModulePass *createEVMVerifierPass();
 void initializeEVMCodegenPreparePass(PassRegistry &);
 void initializeEVMAllocaHoistingPass(PassRegistry &);
 void initializeEVMArgumentMovePass(PassRegistry &);
+void initializeEVMOptimizeHeapConstPass(PassRegistry &);
 void initializeEVMLinkRuntimePass(PassRegistry &);
 void initializeEVMOptimizeLiveIntervalsPass(PassRegistry &);
 void initializeEVMSingleUseExpressionPass(PassRegistry &);
@@ -127,11 +132,6 @@ struct EVMInlinePolicyPass : PassInfoMixin<EVMInlinePolicyPass> {
 
 struct EVMVerifierPass : PassInfoMixin<EVMVerifierPass> {
   EVMVerifierPass() = default;
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
-};
-
-struct EVMFoldMemoryGuardPass : PassInfoMixin<EVMFoldMemoryGuardPass> {
-  EVMFoldMemoryGuardPass() = default;
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
 };
 

@@ -1,0 +1,223 @@
+# RUN: llc -x mir -run-pass=evm-optimize-heap-const < %s | FileCheck %s
+
+# The loop's phi takes a HEAP_CONST from the entry block, so the incoming
+# block gets its own HEAP_CONST at its end.
+
+# CHECK-LABEL: name: phi{{$}}
+# CHECK-LABEL: bb.1.pre:
+# CHECK: MSTORE
+# CHECK-NEXT: [[ADDR:%[0-9]+]]:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+# CHECK-LABEL: bb.2.loop:
+# CHECK: PHI [[ADDR]], %bb.1, %{{[0-9]+}}, %bb.2
+
+# A no-op cast of the HEAP_CONST reaches the phi as a copy of it. The incoming
+# block gets its own HEAP_CONST all the same, and the unused copy is erased.
+
+# CHECK-LABEL: name: phi_cast{{$}}
+# CHECK-LABEL: bb.1.cast:
+# CHECK-NOT: COPY
+# CHECK: [[CAST:%[0-9]+]]:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+# CHECK-NEXT: JUMP %bb.3
+# CHECK-LABEL: bb.3.exit:
+# CHECK: PHI %{{[0-9]+}}, %bb.2, [[CAST]], %bb.1
+
+# The entry block's HEAP_CONST feeds only the phi, so it is erased.
+
+# CHECK-LABEL: name: phi_only_input{{$}}
+# CHECK-LABEL: bb.0.entry:
+# CHECK-NOT: HEAP_CONST
+# CHECK-LABEL: bb.1.pre:
+# CHECK: [[ONLY:%[0-9]+]]:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+# CHECK-LABEL: bb.2.loop:
+# CHECK: PHI [[ONLY]], %bb.1, %{{[0-9]+}}, %bb.2
+
+--- |
+  target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
+  target triple = "evm-unknown-unknown"
+
+  declare i256 @llvm.evm.memoryguard(i256 immarg)
+  declare void @llvm.evm.return(ptr addrspace(1), i256)
+
+  define void @phi(i1 %cond) {
+  entry:
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    store i256 %heap, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    br i1 %cond, label %pre, label %done
+
+  pre:
+    store i256 1, ptr addrspace(1) null
+    br label %loop
+
+  loop:
+    %p = phi i256 [ %heap, %pre ], [ %next, %loop ]
+    %next = add i256 %p, 32
+    %c = icmp ult i256 %next, 1000
+    br i1 %c, label %loop, label %done
+
+  done:
+    ret void
+  }
+
+  define void @phi_cast(i1 %cond) {
+  entry:
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    store i256 %heap, ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))
+    br i1 %cond, label %cast, label %load
+
+  cast:
+    %ptr = inttoptr i256 %heap to ptr addrspace(1)
+    br label %exit
+
+  load:
+    %free = load ptr addrspace(1), ptr addrspace(1) inttoptr (i256 96 to ptr addrspace(1))
+    br label %exit
+
+  exit:
+    %p = phi ptr addrspace(1) [ %ptr, %cast ], [ %free, %load ]
+    call void @llvm.evm.return(ptr addrspace(1) %p, i256 0)
+    unreachable
+  }
+
+  define void @phi_only_input(i1 %cond) {
+  entry:
+    %heap = call i256 @llvm.evm.memoryguard(i256 128)
+    br i1 %cond, label %pre, label %done
+
+  pre:
+    store i256 1, ptr addrspace(1) null
+    br label %loop
+
+  loop:
+    %p = phi i256 [ %heap, %pre ], [ %next, %loop ]
+    %next = add i256 %p, 32
+    %c = icmp ult i256 %next, 1000
+    br i1 %c, label %loop, label %done
+
+  done:
+    ret void
+  }
+
+...
+---
+name:            phi
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 1
+  hasPushDeployAddress: false
+  hasHeapConst:    true
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.3(0x40000000)
+    liveins: $arguments
+
+    %5:gpr = ARGUMENT 0, implicit $arguments
+    %0:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %3:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %3, %0, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    %4:gpr = CONST_I256 i256 1, implicit-def dead $arguments
+    %6:gpr = AND killed %5, killed %4, implicit-def dead $arguments
+    JUMP_UNLESS %bb.3, killed %6, implicit-def dead $arguments
+    JUMP %bb.1, implicit-def dead $arguments
+
+  bb.1.pre:
+    successors: %bb.2(0x80000000)
+
+    %7:gpr = CONST_I256 i256 1, implicit-def dead $arguments
+    %8:gpr = CONST_I256 i256 0, implicit-def dead $arguments
+    MSTORE killed %8, killed %7, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) null`, addrspace 1)
+
+  bb.2.loop:
+    successors: %bb.2(0x7c000000), %bb.3(0x04000000)
+
+    %1:gpr = PHI %0, %bb.1, %2, %bb.2
+    %9:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %2:gpr = ADD %1, killed %9, implicit-def dead $arguments
+    %10:gpr = CONST_I256 i256 1000, implicit-def dead $arguments
+    %11:gpr = ULT %2, killed %10, implicit-def dead $arguments
+    JUMPI %bb.2, killed %11, implicit-def dead $arguments
+    JUMP %bb.3, implicit-def dead $arguments
+
+  bb.3.done:
+    RET implicit-def dead $arguments
+...
+---
+name:            phi_cast
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 1
+  hasPushDeployAddress: false
+  hasHeapConst:    true
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.2(0x40000000)
+    liveins: $arguments
+
+    %6:gpr = ARGUMENT 0, implicit $arguments
+    %0:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    %4:gpr = CONST_I256 i256 64, implicit-def dead $arguments
+    MSTORE killed %4, %0, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1))`, addrspace 1)
+    %5:gpr = CONST_I256 i256 1, implicit-def dead $arguments
+    %7:gpr = AND killed %6, killed %5, implicit-def dead $arguments
+    JUMP_UNLESS %bb.2, killed %7, implicit-def dead $arguments
+    JUMP %bb.1, implicit-def dead $arguments
+
+  bb.1.cast:
+    successors: %bb.3(0x80000000)
+
+    %1:gpr = COPY %0
+    JUMP %bb.3, implicit-def dead $arguments
+
+  bb.2.load:
+    successors: %bb.3(0x80000000)
+
+    %8:gpr = CONST_I256 i256 96, implicit-def dead $arguments
+    %2:gpr = MLOAD killed %8, implicit-def dead $arguments :: (load (s256) from `ptr addrspace(1) inttoptr (i256 96 to ptr addrspace(1))`, addrspace 1)
+
+  bb.3.exit:
+    %3:gpr = PHI %2, %bb.2, %1, %bb.1
+    %9:gpr = CONST_I256 i256 0, implicit-def dead $arguments
+    RETURN %3, killed %9, implicit-def dead $arguments
+...
+---
+name:            phi_only_input
+tracksRegLiveness: true
+machineFunctionInfo:
+  isStackified:    false
+  numberOfParameters: 1
+  hasPushDeployAddress: false
+  hasHeapConst:     true
+body:             |
+  bb.0.entry:
+    successors: %bb.1(0x40000000), %bb.3(0x40000000)
+    liveins: $arguments
+
+    %4:gpr = ARGUMENT 0, implicit $arguments
+    %3:gpr = CONST_I256 i256 1, implicit-def dead $arguments
+    %5:gpr = AND killed %4, killed %3, implicit-def dead $arguments
+    %0:gpr = HEAP_CONST i256 128, i256 1, implicit-def dead $arguments
+    JUMP_UNLESS %bb.3, killed %5, implicit-def dead $arguments
+    JUMP %bb.1, implicit-def dead $arguments
+
+  bb.1.pre:
+    successors: %bb.2(0x80000000)
+
+    %6:gpr = CONST_I256 i256 1, implicit-def dead $arguments
+    %7:gpr = CONST_I256 i256 0, implicit-def dead $arguments
+    MSTORE killed %7, killed %6, implicit-def dead $arguments :: (store (s256) into `ptr addrspace(1) null`, addrspace 1)
+
+  bb.2.loop:
+    successors: %bb.2(0x7c000000), %bb.3(0x04000000)
+
+    %1:gpr = PHI %0, %bb.1, %2, %bb.2
+    %8:gpr = CONST_I256 i256 32, implicit-def dead $arguments
+    %2:gpr = ADD %1, killed %8, implicit-def dead $arguments
+    %9:gpr = CONST_I256 i256 1000, implicit-def dead $arguments
+    %10:gpr = ULT %2, killed %9, implicit-def dead $arguments
+    JUMPI %bb.2, killed %10, implicit-def dead $arguments
+    JUMP %bb.3, implicit-def dead $arguments
+
+  bb.3.done:
+    RET implicit-def dead $arguments
+...

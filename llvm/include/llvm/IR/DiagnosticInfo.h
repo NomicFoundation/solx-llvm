@@ -92,6 +92,9 @@ enum DiagnosticKind {
   DK_SrcMgr,
   DK_DontCall,
   DK_MisExpect,
+  // EVM local begin
+  DK_EVMSpillArea,
+  // EVM local end
   DK_FirstPluginKind // Must be last value to work with
                      // getNextAvailablePluginDiagnosticKind
 };
@@ -491,6 +494,29 @@ public:
     return DI->getKind() == DK_StackSize;
   }
 };
+
+// EVM local begin
+/// The size of the spill area of an EVM module. A module without a memoryguard
+/// has memory-unsafe assembly and no memory for the spill area, so for it the
+/// diagnostic is an error.
+class LLVM_ABI DiagnosticInfoEVMSpillArea : public DiagnosticInfo {
+  const Module &M;
+  uint64_t Size;
+
+public:
+  DiagnosticInfoEVMSpillArea(const Module &M, uint64_t Size,
+                             DiagnosticSeverity Severity)
+      : DiagnosticInfo(DK_EVMSpillArea, Severity), M(M), Size(Size) {}
+
+  uint64_t getSize() const { return Size; }
+
+  void print(DiagnosticPrinter &DP) const override;
+
+  static bool classof(const DiagnosticInfo *DI) {
+    return DI->getKind() == DK_EVMSpillArea;
+  }
+};
+// EVM local end
 
 /// Common features for diagnostics dealing with optimization remarks
 /// that are used by both IR and MIR passes.

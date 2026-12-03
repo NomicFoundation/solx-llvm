@@ -1,12 +1,12 @@
 ; REQUIRES: asserts
-; RUN: llc --debug-only=evm-stack-solver < %s 2>&1 | FileCheck %s
+; RUN: llc --debug-only=evm-stack-solver,evm-finalize-stack-frames < %s 2>&1 | FileCheck %s
 
 target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
 target triple = "evm-unknown-unknown"
 
 declare void @llvm.memmove.p1.p1.i256(ptr addrspace(1) nocapture writeonly, ptr addrspace(1) nocapture readonly, i256, i1 immarg) #0
 
-; CHECK: warning: allocated stack region size: 32 is larger than the total stack size: 0
+; CHECK: Total stack size: 0
 
 define dso_local fastcc void @main() unnamed_addr {
 entry:
@@ -91,6 +91,5 @@ conditional_rt_187_join_block:                    ; preds = %"block_rt_181/0", %
 
 attributes #0 = { nocallback nofree nounwind willreturn memory(argmem: readwrite) }
 
-!llvm.module.flags = !{!0, !1}
-!0 = !{i32 1, !"evm-memory-guard", i64 128}
-!1 = !{i32 1, !"evm-stack-region-size", i64 32}
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"evm-memoryguard-size", i256 128}
