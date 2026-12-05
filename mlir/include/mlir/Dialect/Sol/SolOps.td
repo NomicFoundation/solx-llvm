@@ -506,12 +506,14 @@ def Sol_FixedBytes4SelectorType : Type<
   "!sol.fixedbytes<4>">;
 
 def Sol_EncodeOp : Sol_Op<"encode", [AttrSizedOperandSegments,
-                                     Sol_ConstantStringConsumerOpInterface]> {
+    DeclareOpInterfaceMethods<Sol_ConstantStringConsumerOpInterface,
+                              ["takesConstantString"]>]> {
   // When $packed is set, values are encoded without per-element padding.
-  // When $selector is set, it is prepended as the first 4 bytes while $ins are
-  // ABI-encoded as a tuple.
+  // When $selector is set, it, or the first 4 bytes of the hash of a signature
+  // string, is prepended while $ins are ABI-encoded as a tuple.
   let arguments = (ins Variadic<AnyType>:$ins,
-                       Optional<Sol_FixedBytes4SelectorType>:$selector,
+                       Optional<AnyTypeOf<[Sol_FixedBytes4SelectorType,
+                                           Sol_StringType]>>:$selector,
                        UnitAttr:$packed);
   // FIXME: AnyType -> Sol_StringType causes the asm printer to miss the prefix!
   let results = (outs AnyType:$res);

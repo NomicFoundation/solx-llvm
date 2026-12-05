@@ -1080,6 +1080,10 @@ bool CopyOp::takesConstantString(OpOperand &operand) {
          dstTy.getDataLocation() == DataLocation::Storage;
 }
 
+bool EncodeOp::takesConstantString(OpOperand &operand) {
+  return operand.getOperandNumber() < getIns().size();
+}
+
 bool RevertOp::takesConstantString(OpOperand &operand) { return getCall(); }
 
 bool RequireOp::takesConstantString(OpOperand &operand) { return getCall(); }

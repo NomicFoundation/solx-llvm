@@ -2768,15 +2768,38 @@ struct EncodeOpLowering : public OpConversionPattern<sol::EncodeOp> {
         evmB.genFreePtrStore(dataEnd);
     } else if (op.getSelector()) {
       assert(adaptor.getSelector() && "selector operand is required");
+      Type selectorTy = op.getSelector().getType();
 
       Value selectorAddr =
           r.create<yul::AddOp>(loc, freePtr, bExt.genI256Const(32));
-      r.create<yul::MStoreOp>(loc, selectorAddr, adaptor.getSelector());
+      if (!isa<sol::StringType>(selectorTy))
+        r.create<yul::MStoreOp>(loc, selectorAddr, adaptor.getSelector());
 
       Value tupleStart =
           r.create<yul::AddOp>(loc, selectorAddr, bExt.genI256Const(4));
       Value tupleEnd = evmB.genABIEncoding(op.getIns().getType(),
                                            adaptor.getIns(), tupleStart);
+      if (isa<sol::StringType>(selectorTy)) {
+        // A memory signature is hashed where it is, any other one is copied
+        // past the encoding first.
+        Value signature = tupleEnd, length;
+        if (sol::getDataLocation(selectorTy) == sol::DataLocation::Memory) {
+          signature = evmB.genDataAddrPtr(adaptor.getSelector(), selectorTy);
+          length =
+              evmB.genLoad(adaptor.getSelector(), sol::DataLocation::Memory);
+        } else {
+          length = evmB.genCopyStringDataToMemory(adaptor.getSelector(),
+                                                  selectorTy, tupleEnd, loc);
+        }
+        Value hash = r.create<yul::Keccak256Op>(loc, signature, length);
+        Value selector = r.create<yul::AndOp>(
+            loc, hash, bExt.genI256Const(APInt::getHighBitsSet(256, 32)));
+        Value data = r.create<yul::AndOp>(
+            loc, r.create<yul::MLoadOp>(loc, selectorAddr),
+            bExt.genI256Const(APInt::getLowBitsSet(256, 224)));
+        r.create<yul::MStoreOp>(loc, selectorAddr,
+                                r.create<yul::OrOp>(loc, data, selector));
+      }
       Value dataSize = r.create<yul::SubOp>(loc, tupleEnd, selectorAddr);
       r.create<yul::MStoreOp>(loc, freePtr, dataSize);
       if (reserve)
