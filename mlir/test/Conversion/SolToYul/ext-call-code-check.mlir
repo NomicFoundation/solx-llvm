@@ -6,8 +6,10 @@
 module {
   sol.contract @C {
     // CHECK-LABEL: yul.func @call :
+    // CHECK:         %[[SIZE:.*]] = yul.extcodesize
+    // CHECK:         %[[NONE:.*]] = yul.cmp eq, %[[SIZE]]
     // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.enum$_1_$(%arg1,
-    // CHECK:         yul.extcodesize
+    // CHECK-NEXT:    yul.if %[[NONE]] {
     // CHECK:         yul.call
     sol.func @call(%a: !sol.address, %choice: !sol.enum<1>) {
       %sel = sol.constant 7 : ui256
