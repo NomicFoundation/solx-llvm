@@ -252,8 +252,8 @@ sol.contract @C {
     sol.return %0 : ui256
   }
 
-  // A narrowing cast of a constant stays: the lowering passes the value
-  // through with its high bits, as the legacy code generator does.
+  // A narrowing or same-width cast of a constant stays: the lowering passes
+  // the value through with its high bits, as the legacy code generator does.
   // CHECK-LABEL: sol.func @narrowUnsigned(
   // CHECK-NEXT:    %[[C:.*]] = sol.constant 511 : ui16
   // CHECK-NEXT:    %[[R:.*]] = sol.cast %[[C]] : ui16 to ui8
@@ -272,6 +272,16 @@ sol.contract @C {
     %0 = sol.constant -32768 : si16
     %1 = sol.cast %0 : si16 to si8
     sol.return %1 : si8
+  }
+
+  // CHECK-LABEL: sol.func @signedToUnsigned(
+  // CHECK-NEXT:    %[[C:.*]] = sol.constant -1 : si8
+  // CHECK-NEXT:    %[[R:.*]] = sol.cast %[[C]] : si8 to ui8
+  // CHECK-NEXT:    sol.return %[[R]] : ui8
+  sol.func @signedToUnsigned() -> ui8 {
+    %0 = sol.constant -1 : si8
+    %1 = sol.cast %0 : si8 to ui8
+    sol.return %1 : ui8
   }
 
   // A widening cast folds, zero-extended or sign-extended by the source type.

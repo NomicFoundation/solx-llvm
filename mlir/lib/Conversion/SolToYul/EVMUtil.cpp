@@ -765,11 +765,9 @@ static bool isBulkArrayCopy(Type srcEltTy, Type dstEltTy,
     return false;
   // old codegen begin
   // A calldata array of scalars is one raw calldatacopy, whatever the width.
-  // An external function keeps the loop, because its memory form differs
-  // from its calldata form.
   // (Via-IR validates every element.)
   if (srcDataLoc == sol::DataLocation::CallData)
-    return sol::isScalar(dstEltTy) && !isa<sol::ExtFuncRefType>(dstEltTy);
+    return sol::isScalar(dstEltTy);
   // old codegen end
   return isWordElt(dstEltTy);
 }
@@ -3521,7 +3519,7 @@ Value evm::Builder::genCloneToMemory(Type ty, Value src,
   // elements are not one bulk copy. A calldata array of scalars is one
   // calldatacopy and stays inline, as does a calldata or memory string. A
   // storage string clone decodes the length and walks the slots, and is
-  // shared. Every struct clone is outlined: an identified struct may be
+  // shared. A storage struct clone is outlined: an identified struct may be
   // self-referential, and the helper recurses at runtime through its members.
   std::string sym;
   if (auto arrTy = dyn_cast<sol::ArrayType>(ty)) {
@@ -3531,6 +3529,11 @@ Value evm::Builder::genCloneToMemory(Type ty, Value src,
                           sol::DataLocation::Memory)))
       sym = helpersym::cloneArrayToMemory(srcDataLoc, arrTy);
   } else if (auto structTy = dyn_cast<sol::StructType>(ty)) {
+    if (srcDataLoc == sol::DataLocation::CallData)
+      return genABITupleDecoding(
+          sol::getWithDataLocation(structTy, sol::DataLocation::Memory), src,
+          /*fromMem=*/false, b.create<yul::CallDataSizeOp>(loc),
+          /*topLevel=*/false, loc);
     sym = helpersym::cloneStructToMemory(srcDataLoc, structTy);
   } else if (isa<sol::StringType>(ty) &&
              srcDataLoc == sol::DataLocation::Storage) {
@@ -3656,15 +3659,7 @@ void evm::Builder::genStructToMemoryCopyInline(sol::StructType structTy,
         b.create<yul::AddOp>(loc, dstAddr, bExt.genI256Const(i * 32));
     Value srcResult = reader->read(i);
     Value val;
-    // A member array of a calldata struct is decoded, which validates every
-    // element, as decoding the whole struct does.
-    if (srcDataLoc == sol::DataLocation::CallData &&
-        isa<sol::ArrayType>(memberTy))
-      val = genABITupleDecoding(
-          sol::getWithDataLocation(memberTy, sol::DataLocation::Memory),
-          srcResult, /*fromMem=*/false, b.create<yul::CallDataSizeOp>(loc),
-          /*topLevel=*/false, loc);
-    else if (sol::isNonPtrRefType(memberTy))
+    if (sol::isNonPtrRefType(memberTy))
       val = genCloneToMemory(memberTy, srcResult,
                              sol::getDataLocation(memberTy), loc);
     else if (isa<sol::ExtFuncRefType>(memberTy))

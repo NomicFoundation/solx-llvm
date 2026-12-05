@@ -4,7 +4,7 @@
 // array of scalars is one raw calldatacopy, so an enum out of range or a
 // dirty byte is copied as it is. An array of static rows copies each row the
 // same way. An array of dynamically encoded elements is ABI-decoded, and an
-// array of structs clones each struct, both of which revert on a dirty value.
+// array of structs decodes each struct, both of which revert on a dirty value.
 
 #Contract = #sol<ContractKind Contract>
 #Default = #sol<RevertStrings Default>
@@ -32,6 +32,10 @@ module attributes {llvm.data_layout = "E-p:256:256-i256:256:256-S256-a:256:256",
       %0 = sol.data_loc_cast %arg0 : !sol.array<? x !sol.struct<(!sol.array<2 x ui8, CallData>), CallData>, CallData>, !sol.array<? x !sol.struct<(!sol.array<2 x ui8, Memory>), Memory>, Memory>
       sol.return %0 : !sol.array<? x !sol.struct<(!sol.array<2 x ui8, Memory>), Memory>, Memory>
     }
+    sol.func @extFuncs(%arg0: !sol.array<? x !sol.ext_func_ref<() -> ()>, CallData>) -> !sol.array<? x !sol.ext_func_ref<() -> ()>, Memory> attributes {orig_fn_type = (!sol.array<? x !sol.ext_func_ref<() -> ()>, CallData>) -> !sol.array<? x !sol.ext_func_ref<() -> ()>, Memory>, selector = 6 : i32, state_mutability = #Pure} {
+      %0 = sol.data_loc_cast %arg0 : !sol.array<? x !sol.ext_func_ref<() -> ()>, CallData>, !sol.array<? x !sol.ext_func_ref<() -> ()>, Memory>
+      sol.return %0 : !sol.array<? x !sol.ext_func_ref<() -> ()>, Memory>
+    }
   } {kind = #Contract, runtime}
 }
 
@@ -48,27 +52,23 @@ module attributes {llvm.data_layout = "E-p:256:256-i256:256:256-S256-a:256:256",
 // CHECK:               yul.revert
 // CHECK:             yul.mstore %{{.*}}, %[[C]]
 
-// CHECK-LABEL:   yul.func @__sol.clone_struct.calldata.memory.struct$_$_array$_2_ui8_$_CallData_$_$_$_CallData_$
-// CHECK:           %[[END:.*]] = yul.calldatasize
-// CHECK-NEXT:      yul.func_call @__sol.abi_decode.calldata.memory.array$_2_ui8_$_Memory_$(%arg0, %[[END]])
+// CHECK-LABEL:   yul.func @__sol.abi_decode.calldata.memory.struct$_$_array$_2_ui8_$_Memory_$_$_$_Memory_$
+// CHECK:           yul.func_call @__sol.abi_decode.calldata.memory.array$_2_ui8_$_Memory_$(%arg0, %arg1)
 
 // CHECK-LABEL:   yul.func @__sol.clone_array.calldata.memory.array$_dyn_struct$_$_array$_2_ui8_$_CallData_$_$_$_CallData_$_$_CallData_$
 // CHECK:           yul.for
-// CHECK:             yul.func_call @__sol.clone_struct.calldata.memory.struct$_$_array$_2_ui8_$_CallData_$_$_$_CallData_$
-
-// A struct element is cloned member by member, and a dirty member reverts.
-// CHECK-LABEL:   yul.func @__sol.clone_struct.calldata.memory.struct$_$_ui8_$_$_CallData_$
-// CHECK:           %[[V:.*]] = yul.calldataload %arg0
-// CHECK-NEXT:      %[[M:.*]] = yul.constant 255
-// CHECK-NEXT:      %[[C:.*]] = yul.and %[[V]], %[[M]]
-// CHECK-NEXT:      %[[BAD:.*]] = yul.cmp ne, %[[V]], %[[C]]
-// CHECK-NEXT:      yul.if %[[BAD]] {
-// CHECK:             yul.revert
-// CHECK:           yul.mstore %{{.*}}, %[[C]]
+// CHECK:             %[[END:.*]] = yul.calldatasize
+// CHECK-NEXT:        yul.func_call @__sol.abi_decode.calldata.memory.struct$_$_array$_2_ui8_$_Memory_$_$_$_Memory_$(%{{.*}}, %[[END]])
 
 // CHECK-LABEL:   yul.func @__sol.clone_array.calldata.memory.array$_dyn_struct$_$_ui8_$_$_CallData_$_$_CallData_$
 // CHECK:           yul.for
-// CHECK:             yul.func_call @__sol.clone_struct.calldata.memory.struct$_$_ui8_$_$_CallData_$
+// CHECK:             %[[V:.*]] = yul.calldataload
+// CHECK-NEXT:        %[[M:.*]] = yul.constant 255
+// CHECK-NEXT:        %[[C:.*]] = yul.and %[[V]], %[[M]]
+// CHECK-NEXT:        %[[BAD:.*]] = yul.cmp ne, %[[V]], %[[C]]
+// CHECK-NEXT:        yul.if %[[BAD]] {
+// CHECK:               yul.revert
+// CHECK:             yul.mstore %{{.*}}, %[[C]]
 
 // The decoder of a nested dynamic array decodes each inner array, and that
 // decoder validates every element.
@@ -94,6 +94,12 @@ module attributes {llvm.data_layout = "E-p:256:256-i256:256:256-S256-a:256:256",
 // CHECK:             %[[SIZE:.*]] = yul.mul %c2_i256{{.*}}, %c32_i256
 // CHECK-NEXT:        yul.calldatacopy %[[ROW]], %{{.*}}, %[[SIZE]]
 // CHECK-NEXT:        yul.mstore %{{.*}}, %[[ROW]]
+
+// CHECK-LABEL:   yul.func @extFuncs
+// CHECK-NOT:       yul.func_call @__sol.clone_array
+// CHECK-NOT:       yul.calldataload
+// CHECK:           yul.calldatacopy
+// CHECK:           yul.func_return
 
 // CHECK-LABEL:   yul.func @structRows
 // CHECK:           yul.func_call @__sol.clone_array.calldata.memory.array$_dyn_struct$_$_array$_2_ui8_$_CallData_$_$_$_CallData_$_$_CallData_$

@@ -177,18 +177,17 @@ OpFoldResult CastOp::fold(FoldAdaptor adaptor) {
   auto srcIntTy = cast<IntegerType>(getInp().getType());
   auto dstIntTy = cast<IntegerType>(getType());
   // old codegen begin
-  // A narrowing conversion keeps the dirty high bits, which a folded constant
-  // of the narrow type cannot hold.
+  // A narrowing or same-width conversion keeps the dirty high bits, which a
+  // folded constant of the result type cannot hold.
   // (Via-IR cleans on narrowing).
-  if (dstIntTy.getWidth() < srcIntTy.getWidth())
+  if (dstIntTy.getWidth() <= srcIntTy.getWidth())
     return {};
   // old codegen end
   return constFoldCastOp<IntegerAttr, IntegerAttr>(
       adaptor.getOperands(), getType(),
       [&](const APInt &val, bool &castStatus) -> APInt {
         unsigned dstWidth = dstIntTy.getWidth();
-        return srcIntTy.isSigned() ? val.sextOrTrunc(dstWidth)
-                                   : val.zextOrTrunc(dstWidth);
+        return srcIntTy.isSigned() ? val.sext(dstWidth) : val.zext(dstWidth);
       });
 }
 
