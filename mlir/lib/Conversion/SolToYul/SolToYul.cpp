@@ -2874,14 +2874,13 @@ struct ExtCallOpLowering : public OpConversionPattern<sol::ExtCallOp> {
       addr = evmB.genCleanup(op.getAddr().getType(), addr, loc);
     // old codegen end
 
-    if (extCodeSizeCheck) {
-      // Generate the revert code.
-      auto extCodeSize = r.create<yul::ExtCodeSizeOp>(loc, addr);
-      auto isExtCodeSizeZero =
-          bExt.genCmp(yul::CmpPredicate::eq, extCodeSize, bExt.genI256Const(0));
-      evmB.genDebugRevertWithMsg(isExtCodeSizeZero,
-                                 "Target contract does not contain code");
-    }
+    // The callee's code is checked after the input is encoded, so an argument
+    // that fails to encode reverts first.
+    Value isExtCodeSizeZero;
+    if (extCodeSizeCheck)
+      isExtCodeSizeZero = bExt.genCmp(yul::CmpPredicate::eq,
+                                      r.create<yul::ExtCodeSizeOp>(loc, addr),
+                                      bExt.genI256Const(0));
 
     // Generate the store of the selector.
     Value selectorAddr = evmB.genFreePtr();
@@ -2894,6 +2893,10 @@ struct ExtCallOpLowering : public OpConversionPattern<sol::ExtCallOp> {
         r.create<yul::AddOp>(loc, selectorAddr, bExt.genI256Const(4));
     Value tupleEnd =
         evmB.genABIEncoding(abiInputTys, adaptor.getIns(), tupleStart);
+
+    if (extCodeSizeCheck)
+      evmB.genDebugRevertWithMsg(isExtCodeSizeZero,
+                                 "Target contract does not contain code");
 
     // Calculate the return size statically and/or check if it's dynamic. This
     // is copied from solidity::frontend::ReturnInfo.
