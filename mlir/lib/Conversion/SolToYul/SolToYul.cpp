@@ -4133,19 +4133,20 @@ struct ContractOpLowering : public OpRewritePattern<sol::ContractOp> {
     }
   }
 
-  /// The functions a contract's code calls: the constructor, the interface
-  /// functions with their selectors, and receive and fallback.
+  /// The functions a contract's code calls: the constructor, the initializer,
+  /// the interface functions with their selectors, and receive and fallback.
   struct ContractFns {
-    sol::FuncOp ctor, receive, fallback;
+    sol::FuncOp ctor, initializer, receive, fallback;
     SmallVector<sol::FuncOp, 4> ifc;
     SmallVector<uint32_t, 4> selectors;
   };
 
-  /// Generates the creation code: it runs the constructor `ctor`, if any, then
-  /// returns the runtime object's code with the immutables set.
+  /// Generates the creation code: it runs the state variable initializer
+  /// `initializer` and the constructor `ctor`, if any, then returns the runtime
+  /// object's code with the immutables set.
   void genCreationCode(sol::ContractOp contrOp, sol::FuncOp ctor,
-                       StringRef runtimeObjName, PatternRewriter &r,
-                       Location loc) const {
+                       sol::FuncOp initializer, StringRef runtimeObjName,
+                       PatternRewriter &r, Location loc) const {
     mlir::solgen::BuilderExt bExt(r, loc);
     ModuleOp mod = getModule(contrOp);
 
@@ -4154,6 +4155,9 @@ struct ContractOpLowering : public OpRewritePattern<sol::ContractOp> {
 
     genFreePtrInit(contrOp, r, loc,
                    immOps.size() * evm::MemoryLayout::immutableCellSize);
+
+    if (initializer)
+      r.create<sol::CallOp>(loc, initializer, ValueRange{});
 
     // The constructor's check, argument decoding and call run the constructor,
     // so they are at its location.
@@ -4301,6 +4305,9 @@ struct ContractOpLowering : public OpRewritePattern<sol::ContractOp> {
       if (fn.getKind() == sol::FunctionKind::Constructor) {
         assert(!fns.ctor);
         fns.ctor = fn;
+      } else if (fn.getKind() == sol::FunctionKind::Initializer) {
+        assert(!fns.initializer);
+        fns.initializer = fn;
       } else if (fn.getKind() == sol::FunctionKind::Receive) {
         assert(!fns.receive);
         fns.receive = fn;
@@ -4320,7 +4327,7 @@ struct ContractOpLowering : public OpRewritePattern<sol::ContractOp> {
     if (op.getRuntime())
       genRuntimeCode(op, fns, r, loc);
     else
-      genCreationCode(op, fns.ctor, runtimeObjName, r, loc);
+      genCreationCode(op, fns.ctor, fns.initializer, runtimeObjName, r, loc);
 
     // The functions and the string literal globals follow the entry function,
     // the last one first, which keeps the layout of the object and so its
