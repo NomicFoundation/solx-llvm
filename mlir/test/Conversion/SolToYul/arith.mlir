@@ -252,6 +252,22 @@ module {
 
 module {
   sol.contract @C {
+    // CHECK-LABEL: yul.func @divisor : (i256) -> i256
+    // CHECK:         %[[Z:.*]] = yul.cmp eq, %arg0, %{{.*}}
+    // CHECK:         yul.if %[[Z]] {
+    // CHECK:           yul.constant 18{{$}}
+    // CHECK:         yul.func_return %arg0
+    sol.func @divisor(%m: ui256) -> ui256 {
+      %0 = sol.divisor %m : ui256
+      sol.return %0 : ui256
+    }
+  } {kind = #sol<ContractKind Contract>, runtime}
+}
+
+// -----
+
+module {
+  sol.contract @C {
     // Checked exponentiation: special-cased bases, then a square-and-multiply
     // loop bounded by type(uint8).max.
     // CHECK-LABEL: yul.func @cexp_ui8 : (i256, i256) -> i256
