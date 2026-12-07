@@ -614,9 +614,10 @@ public:
 
   /// Returns a fresh memory copy of the value of type \p ty at \p src in
   /// \p srcDataLoc (storage or calldata). An array clone that needs a loop,
-  /// every struct clone and a storage string clone are emitted once per type
-  /// as the `clone_array`, `clone_struct` and `clone_string` helpers. The
-  /// copy itself is genCopyInline with a null destination.
+  /// a storage struct clone and a storage string clone are emitted once per
+  /// type as the `clone_array`, `clone_struct` and `clone_string` helpers.
+  /// A calldata struct is decoded, and any other copy is genCopyInline with a
+  /// null destination.
   Value genCloneToMemory(Type ty, Value src, sol::DataLocation srcDataLoc,
                          std::optional<Location> locArg = std::nullopt);
 
