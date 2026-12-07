@@ -7,11 +7,12 @@
 
 // CHECK-LABEL: yul.func @dirty
 // CHECK:       ^bb0(%[[ARG:.*]]: i256):
-// CHECK-NEXT:    yul.constant -1
-// CHECK-NEXT:    %[[C255:.*]] = yul.constant 255
+// CHECK-NEXT:    %[[C:.*]] = yul.constant -1
 // CHECK-NEXT:    %[[MASK:.*]] = yul.constant 255
 // CHECK-NEXT:    %[[CLEAN:.*]] = yul.and %[[ARG]], %[[MASK]]
-// CHECK-NEXT:    yul.cmp eq, %[[CLEAN]], %[[C255]]
+// CHECK-NEXT:    %[[CMASK:.*]] = yul.constant 255
+// CHECK-NEXT:    %[[CCLEAN:.*]] = yul.and %[[C]], %[[CMASK]]
+// CHECK-NEXT:    yul.cmp eq, %[[CLEAN]], %[[CCLEAN]]
 // CHECK-NEXT:    yul.func_return
 
 // CHECK-LABEL: yul.func @out_of_range
