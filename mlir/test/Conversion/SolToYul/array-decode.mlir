@@ -27,7 +27,7 @@
 // CHECK:           %[[TAIL:.*]] = yul.add %arg0, %[[OFF]]
 // CHECK:           %[[R:.*]] = yul.func_call @__sol.abi_decode.calldata.memory.array$_dyn_ui8_$_Memory_$(%[[TAIL]], %arg1)
 // CHECK:           yul.func_return %[[R]]
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @decode(%arg0: !sol.array<? x ui8, Memory>) attributes {orig_fn_type = (!sol.array<? x ui8, Memory>) -> (), selector = -1930292708 : i32, state_mutability = #NonPayable} {
       sol.return
@@ -67,7 +67,7 @@ module {
 // CHECK:           %[[FP0:.*]] = llvm.insertvalue %[[DATA]], %{{.*}}[0]
 // CHECK:           %[[FP:.*]] = llvm.insertvalue %[[LEN]], %[[FP0]][1]
 // CHECK:           yul.func_return %[[FP]]
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @cdyn(%arg0: !sol.array<? x ui256, CallData>) attributes {orig_fn_type = (!sol.array<? x ui256, CallData>) -> (), selector = 286331153 : i32, state_mutability = #NonPayable} {
       sol.return
@@ -94,7 +94,7 @@ module {
 // CHECK:           yul.if %[[BADSPAN]] {
 // CHECK-NOT:       yul.calldataload
 // CHECK:           yul.func_return %[[HEAD]]
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @cfix(%arg0: !sol.array<2 x ui256, CallData>) attributes {orig_fn_type = (!sol.array<2 x ui256, CallData>) -> (), selector = 572662306 : i32, state_mutability = #NonPayable} {
       sol.return
@@ -122,7 +122,7 @@ module {
 // CHECK-LABEL: yul.func @string_dyn : (i256) -> ()
 // CHECK:         yul.func_call @__sol.abi_decode_tuple.memory.array$_dyn_string$_Memory_$_$_Memory_$(
 // CHECK:         yul.func_return
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @string_dyn(%arg0: !sol.string<Memory>) attributes {state_mutability = #Pure} {
       %0 = sol.decode %arg0 : !sol.string<Memory> -> !sol.array<? x !sol.string<Memory>, Memory>
@@ -148,7 +148,7 @@ module {
 // CHECK-LABEL: yul.func @string_fixed : (i256) -> ()
 // CHECK:         yul.func_call @__sol.abi_decode_tuple.memory.array$_2_string$_Memory_$_$_Memory_$(
 // CHECK:         yul.func_return
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @string_fixed(%arg0: !sol.string<Memory>) attributes {state_mutability = #Pure} {
       %0 = sol.decode %arg0 : !sol.string<Memory> -> !sol.array<2 x !sol.string<Memory>, Memory>
@@ -182,7 +182,7 @@ module {
 // CHECK:         yul.func_call @__sol.abi_decode.memory.memory.array$_2_array$_2_ui256_$_Memory_$_$_Memory_$(%arg0, %arg1)
 // CHECK-LABEL: yul.func @array_fixed_fixed : (i256) -> ()
 // CHECK:         yul.func_call @__sol.abi_decode_tuple.memory.array$_2_array$_2_ui256_$_Memory_$_$_Memory_$(
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @array_fixed_fixed(%arg0: !sol.string<Memory>) attributes {state_mutability = #Pure} {
       %0 = sol.decode %arg0 : !sol.string<Memory> -> !sol.array<2 x !sol.array<2 x ui256, Memory>, Memory>
@@ -215,7 +215,7 @@ module {
 // CHECK:         yul.func_return %[[P]]
 // CHECK-LABEL: yul.func @array_dyn : (i256) -> ()
 // CHECK:         yul.func_call @__sol.abi_decode_tuple.memory.array$_dyn_ui256_$_Memory_$(
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @array_dyn(%arg0: !sol.string<Memory>) attributes {state_mutability = #Pure} {
       %0 = sol.decode %arg0 : !sol.string<Memory> -> !sol.array<? x ui256, Memory>
@@ -240,7 +240,7 @@ module {
 // CHECK:         yul.func_return %[[P]]
 // CHECK-LABEL: yul.func @array_fixed : (i256) -> ()
 // CHECK:         yul.func_call @__sol.abi_decode_tuple.memory.array$_2_ui256_$_Memory_$(
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @array_fixed(%arg0: !sol.string<Memory>) attributes {state_mutability = #Pure} {
       %0 = sol.decode %arg0 : !sol.string<Memory> -> !sol.array<2 x ui256, Memory>

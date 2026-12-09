@@ -19,7 +19,7 @@
 // CHECK:           yul.func_call @__sol.copy_string.memory.storage(%[[NAME]], %[[S1]])
 // CHECK:           %[[S2:.*]] = yul.constant 2{{$}}
 // CHECK:           yul.func_call @__sol.copy_string.memory.storage(%[[SYM]], %[[S2]])
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @ERC20 {
     sol.state_var @name slot 1 offset 0 : !sol.string<Storage>
     sol.state_var @symbol slot 2 offset 0 : !sol.string<Storage>
@@ -58,7 +58,7 @@ module {
 // CHECK:             %[[T2:.*]] = yul.and %[[TO]],
 // CHECK:             yul.func_call @__sol.abi_encode_tuple.padded.tail.ui256(%[[AMT]],
 // CHECK:             yul.log %{{.*}}, %{{.*}} topics(%[[TOPIC]], %[[T1]], %[[T2]])
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @ERC20 {
     sol.state_var @balances slot 0 offset 0 : !sol.mapping<!sol.address, ui256>
     sol.func @transfer(%from: !sol.address, %to: !sol.address, %amt: ui256) attributes {state_mutability = #NonPayable} {

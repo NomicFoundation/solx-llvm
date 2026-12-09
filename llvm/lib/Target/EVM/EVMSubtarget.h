@@ -29,7 +29,10 @@ class StringRef;
 class EVMSubtarget final : public EVMGenSubtargetInfo {
 private:
   enum class EVMVersion : uint8_t {
-    Generic = 0, // Older versions of the EVM.
+    Generic = 0, // The floor instruction set: Istanbul, Berlin and Paris.
+    London,
+    Shanghai,
+    Cancun, // Prague maps here: it adds no non-EOF opcode.
     Osaka,
   };
   EVMVersion Version = EVMVersion::Generic;
@@ -70,6 +73,18 @@ public:
   bool useAA() const override;
 
   unsigned stackDepthLimit() const { return 16; }
+
+  bool hasBaseFee() const { return Version >= EVMVersion::London; }
+
+  bool hasPush0() const { return Version >= EVMVersion::Shanghai; }
+
+  bool hasMcopy() const { return Version >= EVMVersion::Cancun; }
+
+  bool hasTransientStorage() const { return Version >= EVMVersion::Cancun; }
+
+  bool hasBlobHash() const { return Version >= EVMVersion::Cancun; }
+
+  bool hasBlobBaseFee() const { return Version >= EVMVersion::Cancun; }
 
   bool hasCLZ() const { return Version >= EVMVersion::Osaka; }
 };

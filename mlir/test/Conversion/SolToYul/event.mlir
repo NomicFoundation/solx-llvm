@@ -1,7 +1,7 @@
 // RUN: mlir-opt %s --split-input-file --convert-sol-to-yul | FileCheck %s
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @emitV : (i256) -> ()
     // CHECK:         %[[SIG:.*]] = yul.constant -5439156989899726624871022547575570226779898903108835760635768268537395055798{{$}}
@@ -17,7 +17,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // An indexed string is logged as the keccak of its contents.
     // CHECK-LABEL: yul.func @emitR : (i256) -> ()
@@ -38,7 +38,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // An indexed struct is logged as the keccak of its in-place encoding, string
     // members padded to a word. The encoder helper takes the struct and the
@@ -71,7 +71,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.packed.inplace.struct$_$_string$_Memory_$_$_$_Memory_$ : (i256, i256) -> i256
     // CHECK:       ^bb0(%[[S:.*]]: i256, %[[BUF:.*]]: i256):
@@ -102,7 +102,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @emitAnon : (i256) -> ()
     // CHECK:       ^bb0(%[[A:.*]]: i256):
@@ -117,7 +117,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // The non-indexed string is ABI-encoded with a tail by the encoder helper.
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.string$_Memory_$ : (i256, i256) -> i256
