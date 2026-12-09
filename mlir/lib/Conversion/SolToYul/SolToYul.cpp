@@ -1204,6 +1204,22 @@ struct MulModOpLowering
   }
 };
 
+struct DivisorOpLowering
+    : public CleanedOperandsLowering<sol::DivisorOp, DivisorOpLowering> {
+  using Base = CleanedOperandsLowering<sol::DivisorOp, DivisorOpLowering>;
+  using Base::Base;
+
+  LogicalResult rewriteCleaned(sol::DivisorOp op, ConversionPatternRewriter &r,
+                               Value value) const {
+    Location loc = op.getLoc();
+    evm::Builder evmB(getModule(op), r, loc);
+
+    evmB.genDivisionByZeroPanic(value, loc);
+    r.replaceOp(op, value);
+    return success();
+  }
+};
+
 struct CDivOpLowering
     : public CleanedOperandsLowering<sol::CDivOp, CDivOpLowering> {
   using Base = CleanedOperandsLowering<sol::CDivOp, CDivOpLowering>;
@@ -4360,7 +4376,8 @@ void evm::populateArithPats(RewritePatternSet &pats, TypeConverter &tyConv) {
            DivOrModOpLowering<sol::DivOp, yul::SDivOp, yul::ArithDivOp>,
            DivOrModOpLowering<sol::ModOp, yul::SModOp, yul::ArithModOp>,
            ExpOpLowering, ShrOpLowering, ShlOpLowering, CmpOpLowering,
-           AddModOpLowering, MulModOpLowering>(tyConv, pats.getContext());
+           AddModOpLowering, MulModOpLowering, DivisorOpLowering>(
+      tyConv, pats.getContext());
 }
 
 void evm::populateCheckedArithPats(RewritePatternSet &pats,
