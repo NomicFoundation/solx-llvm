@@ -24,7 +24,7 @@ define void @test_mayalias1(i256 %size) noreturn {
 }
 
 ; CHECK-LABEL: Function: test_mayalias2
-; CHECK: MayAlias: ptr addrspace(1) inttoptr (i256 128 to ptr addrspace(1)), ptr addrspace(1) inttoptr (i256 128 to ptr addrspace(1))
+; CHECK: MustAlias: ptr addrspace(1) inttoptr (i256 128 to ptr addrspace(1)), ptr addrspace(1) inttoptr (i256 128 to ptr addrspace(1))
 define void @test_mayalias2(i256 %size) noreturn {
   tail call void @llvm.memcpy.p1.p1.i256(ptr addrspace(1) inttoptr (i256 128 to ptr addrspace(1)), ptr addrspace(1) inttoptr (i256 512 to ptr addrspace(1)), i256 32, i1 false)
   call void @llvm.evm.return(ptr addrspace(1) inttoptr (i256 128 to ptr addrspace(1)), i256 %size)

@@ -6,12 +6,15 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// This pass calculates stack size for each function and replaces frame indices
-// with their offsets.
+// This pass places the stack frames of all functions one after another from
+// the memoryguard size, with the heap past them, and replaces each frame index
+// push and HEAP_CONST_S with a push of its value. It reports the size of the
+// frames to the front end as a diagnostic.
 //
 //===----------------------------------------------------------------------===//
 
 #include "EVM.h"
+#include "EVMMachineFunctionInfo.h"
 #include "MCTargetDesc/EVMMCTargetDesc.h"
 #include "TargetInfo/EVMTargetInfo.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -20,6 +23,7 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
 #include <limits>
@@ -54,12 +58,14 @@ public:
   }
 
 private:
-  /// Calculate the stack allocation offsets for all stack objects.
-  uint64_t calculateFrameObjectOffsets(MachineFunction &MF) const;
+  /// Calculate the stack allocation offsets for all stack objects, starting at
+  /// CurOffset, and return the stack size.
+  uint64_t calculateFrameObjectOffsets(MachineFunction &MF,
+                                       uint64_t CurOffset) const;
 
-  /// Replace frame indices with their corresponding offsets.
-  void replaceFrameIndices(MachineFunction &MF,
-                           uint64_t StackRegionStart) const;
+  /// Replace each frame index push and HEAP_CONST_S with a push of its value.
+  void lowerFrameAndHeapConsts(MachineFunction &MF, const APInt &StackStart,
+                               uint64_t SpillAreaSize) const;
 };
 } // end anonymous namespace
 
@@ -75,7 +81,8 @@ ModulePass *llvm::createEVMFinalizeStackFrames() {
 }
 
 uint64_t
-EVMFinalizeStackFrames::calculateFrameObjectOffsets(MachineFunction &MF) const {
+EVMFinalizeStackFrames::calculateFrameObjectOffsets(MachineFunction &MF,
+                                                    uint64_t CurOffset) const {
   // Bail out if there are no stack objects.
   auto &MFI = MF.getFrameInfo();
   if (!MFI.hasStackObjects())
@@ -87,7 +94,7 @@ EVMFinalizeStackFrames::calculateFrameObjectOffsets(MachineFunction &MF) const {
     if (MFI.isDeadObjectIndex(I))
       continue;
 
-    MFI.setObjectOffset(I, StackSize);
+    MFI.setObjectOffset(I, CurOffset + StackSize);
     StackSize += MFI.getObjectSize(I);
   }
 
@@ -95,32 +102,32 @@ EVMFinalizeStackFrames::calculateFrameObjectOffsets(MachineFunction &MF) const {
   return StackSize;
 }
 
-void EVMFinalizeStackFrames::replaceFrameIndices(
-    MachineFunction &MF, uint64_t StackRegionStart) const {
-  auto &MFI = MF.getFrameInfo();
-  assert(MFI.hasStackObjects() &&
-         "Cannot replace frame indices without stack objects");
-
+void EVMFinalizeStackFrames::lowerFrameAndHeapConsts(
+    MachineFunction &MF, const APInt &StackStart,
+    uint64_t SpillAreaSize) const {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
   const TargetInstrInfo *TII = MF.getSubtarget().getInstrInfo();
+
+  // Replaces MI with the shortest push of Value.
+  auto ReplaceWithPush = [&](MachineInstr &MI, const APInt &Value) {
+    unsigned PushOpc = EVM::getPUSHOpcode(Value);
+    auto NewMI = BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
+                         TII->get(EVM::getStackOpcode(PushOpc)));
+    if (PushOpc != EVM::PUSH0)
+      NewMI.addCImm(ConstantInt::get(MF.getFunction().getContext(), Value));
+    MI.eraseFromParent();
+  };
+
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : make_early_inc_range(MBB)) {
-      if (MI.getOpcode() != EVM::PUSH_FRAME)
-        continue;
-
-      assert(MI.getNumOperands() == 1 && "PUSH_FRAME must have one operand");
-      MachineOperand &FIOp = MI.getOperand(0);
-      assert(FIOp.isFI() && "Expected a frame index operand");
-
-      // Replace the frame index with the corresponding stack offset.
-      APInt Offset(256,
-                   StackRegionStart + MFI.getObjectOffset(FIOp.getIndex()));
-      unsigned PushOpc = EVM::getPUSHOpcode(Offset);
-      auto NewMI = BuildMI(MBB, MI, MI.getDebugLoc(),
-                           TII->get(EVM::getStackOpcode(PushOpc)));
-      if (PushOpc != EVM::PUSH0)
-        NewMI.addCImm(ConstantInt::get(MF.getFunction().getContext(), Offset));
-
-      MI.eraseFromParent();
+      if (MI.getOpcode() == EVM::PUSH_FRAME) {
+        ReplaceWithPush(
+            MI, StackStart + MFI.getObjectOffset(MI.getOperand(0).getIndex()));
+      } else if (MI.getOpcode() == EVM::HEAP_CONST_S) {
+        const APInt &Fixed = MI.getOperand(0).getCImm()->getValue();
+        const APInt &Factor = MI.getOperand(1).getCImm()->getValue();
+        ReplaceWithPush(MI, Fixed + Factor * SpillAreaSize);
+      }
     }
   }
 }
@@ -128,69 +135,42 @@ void EVMFinalizeStackFrames::replaceFrameIndices(
 bool EVMFinalizeStackFrames::runOnModule(Module &M) {
   LLVM_DEBUG({ dbgs() << "********** Finalize stack frames **********\n"; });
 
-  const ConstantInt *StackRegionOffsetFlag = getFlag(M, EVMMemoryGuardFlag);
-  const ConstantInt *StackRegionSizeFlag = getFlag(M, EVMStackRegionSizeFlag);
-  uint64_t StackRegionOffset = StackRegionOffsetFlag
-                                   ? StackRegionOffsetFlag->getZExtValue()
-                                   : std::numeric_limits<uint64_t>::max();
-  uint64_t StackRegionSize =
-      StackRegionSizeFlag ? StackRegionSizeFlag->getZExtValue() : 0;
-
-  // Check if the module flags for stack region size and offset are set
-  // correctly.
-  if (StackRegionSizeFlag) {
-    if (!StackRegionOffsetFlag)
-      report_fatal_error("Stack region offset must be set when stack region "
-                         "size is set. Set the \"" +
-                         EVMMemoryGuardFlag + "\" module flag to the offset.");
-
-    if (StackRegionOffset % 32 != 0)
-      report_fatal_error("Stack region offset must be a multiple of 32 bytes.");
-  }
-
   uint64_t TotalStackSize = 0;
   MachineModuleInfo &MMI = getAnalysis<MachineModuleInfoWrapperPass>().getMMI();
-  SmallVector<std::pair<MachineFunction *, uint64_t>, 8> ToReplaceFI;
+  SmallVector<MachineFunction *, 8> ToReplace;
 
-  // Calculate the stack size for each function.
+  // Place each function's frame past the previous one in the stack region.
   for (Function &F : M) {
     MachineFunction *MF = MMI.getMachineFunction(F);
     if (!MF)
       continue;
 
-    uint64_t StackSize = calculateFrameObjectOffsets(*MF);
-    if (StackSize == 0)
-      continue;
-
-    uint64_t StackRegionStart = StackRegionOffset + TotalStackSize;
-    ToReplaceFI.emplace_back(MF, StackRegionStart);
+    uint64_t StackSize = calculateFrameObjectOffsets(*MF, TotalStackSize);
+    if (StackSize > 0 ||
+        MF->getInfo<EVMMachineFunctionInfo>()->getHasHeapConst())
+      ToReplace.push_back(MF);
     TotalStackSize += StackSize;
-
-    LLVM_DEBUG({
-      dbgs() << "Stack size for function " << MF->getName()
-             << " is: " << StackSize
-             << " and starting offset is: " << StackRegionStart << "\n";
-    });
   }
   LLVM_DEBUG({ dbgs() << "Total stack size: " << TotalStackSize << "\n"; });
 
-  // Check if it is valid to replace frame indices.
-  if (TotalStackSize > 0 && TotalStackSize > StackRegionSize) {
-    report_evm_stack_error(
-        "Total stack size: " + Twine(TotalStackSize) +
-            " is larger than the allocated stack region size: " +
-            Twine(StackRegionSize),
-        TotalStackSize);
-  }
-  if (StackRegionSize > TotalStackSize)
-    errs() << "warning: allocated stack region size: " +
-                  Twine(StackRegionSize) +
-                  " is larger than the total stack size: " +
-                  Twine(TotalStackSize) + "\n";
+  // Without a memoryguard, memory-unsafe assembly may use any address, so
+  // there is no memory for the frames and the diagnostic is an error. The
+  // frames still get addresses so that code generation finishes, and the front
+  // end drops its output.
+  const ConstantInt *MemoryGuardSize = getFlag(M, EVMMemoryGuardSizeFlag);
+  if (TotalStackSize > 0)
+    M.getContext().diagnose(DiagnosticInfoEVMSpillArea(
+        M, TotalStackSize, MemoryGuardSize ? DS_Remark : DS_Error));
 
-  // Replace frame indices with their offsets.
-  for (auto &[MF, StackRegionStart] : ToReplaceFI)
-    replaceFrameIndices(*MF, StackRegionStart);
+  // The optimizer took every memoryguard to be its size plus a spill area
+  // below 2^32 bytes.
+  if (TotalStackSize > std::numeric_limits<uint32_t>::max() && MemoryGuardSize)
+    report_fatal_error("The spill area reaches 2^32 bytes");
 
-  return TotalStackSize > 0;
+  APInt StackStart = MemoryGuardSize
+                         ? MemoryGuardSize->getValue().zextOrTrunc(256)
+                         : APInt::getZero(256);
+  for (MachineFunction *MF : ToReplace)
+    lowerFrameAndHeapConsts(*MF, StackStart, TotalStackSize);
+  return true;
 }

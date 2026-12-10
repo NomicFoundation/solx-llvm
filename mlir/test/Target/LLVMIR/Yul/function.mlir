@@ -2,7 +2,7 @@
 
 // CHECK-LABEL: define void @__entry(
 // CHECK-SAME: ) #[[$ENTRY:[0-9]+]] {
-// CHECK-NEXT: %[[V1:[0-9]+]] = call i256 @llvm.evm.memoryguard()
+// CHECK-NEXT: %[[V1:[0-9]+]] = call i256 @llvm.evm.memoryguard(i256 128)
 // CHECK-NEXT: store i256 %[[V1]], ptr addrspace(1) inttoptr (i256 64 to ptr addrspace(1)), align 1
 // CHECK-NEXT: %[[V2:[0-9]+]] = call { i256, i256 } @pair(i256 0)
 // CHECK-NEXT: %[[V3:[0-9]+]] = extractvalue { i256, i256 } %[[V2]], 0
@@ -32,14 +32,13 @@
 // CHECK-NEXT: %[[V6:[0-9]+]] = insertvalue { i256, i256 } %[[V4]], i256 %[[V5]], 1
 // CHECK-NEXT: ret { i256, i256 } %[[V6]]
 // CHECK-NEXT: }
-// CHECK: declare i256 @llvm.evm.memoryguard()
+// CHECK: declare i256 @llvm.evm.memoryguard(i256 immarg)
 // CHECK: declare void @llvm.evm.return(ptr addrspace(1) readonly, i256)
 // CHECK: attributes #[[$ENTRY]] = { nofree null_pointer_is_valid "evm-entry-function" "target-features"="+osaka" }
 // CHECK: attributes #[[$FN]] = { nofree null_pointer_is_valid "target-features"="+osaka" }
-// CHECK: !llvm.module.flags = !{!0, !1, !2}
-// CHECK: !0 = !{i32 1, !"evm-memory-guard", i32 128}
-// CHECK: !1 = !{i32 1, !"evm-stack-region-size", i32 0}
-// CHECK: !2 = !{i32 2, !"Debug Info Version", i32 3}
+// CHECK: !llvm.module.flags = !{!0, !1}
+// CHECK: !0 = !{i32 1, !"evm-memoryguard-size", i256 128}
+// CHECK: !1 = !{i32 2, !"Debug Info Version", i32 3}
 
 module {
   yul.object @Test {

@@ -32,6 +32,7 @@ bool EVMInstrInfo::isReallyTriviallyReMaterializable(
   case EVM::CALLDATASIZE:
   case EVM::CODESIZE:
   case EVM::CONST_I256:
+  case EVM::HEAP_CONST:
     return true;
   default:
     return false;

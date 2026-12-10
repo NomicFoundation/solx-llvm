@@ -227,4 +227,32 @@ entry:
   ret i256 %hash
 }
 
+; The store instructions and the sha3 call have heap addresses built on
+; memoryguard, so the hash equals the one of sha3_test_1.
+define i256 @sha3_test_heap() nounwind {
+; CHECK-LABEL: define noundef i256 @sha3_test_heap
+; CHECK-SAME: () local_unnamed_addr #[[ATTR1]] {
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[HEAP:%.*]] = tail call i256 @llvm.evm.memoryguard(i256 128)
+; CHECK-NEXT:    [[FIRST:%.*]] = add nuw nsw i256 [[HEAP]], 64
+; CHECK-NEXT:    [[SECOND:%.*]] = add nuw nsw i256 [[HEAP]], 96
+; CHECK-NEXT:    [[FIRST_PTR:%.*]] = inttoptr i256 [[FIRST]] to ptr addrspace(1)
+; CHECK-NEXT:    [[SECOND_PTR:%.*]] = inttoptr i256 [[SECOND]] to ptr addrspace(1)
+; CHECK-NEXT:    store i256 304594385234, ptr addrspace(1) [[FIRST_PTR]], align 32
+; CHECK-NEXT:    store i256 56457598675863654, ptr addrspace(1) [[SECOND_PTR]], align 32
+; CHECK-NEXT:    ret i256 -53675409633959416604748946233496653964072736789863655143901645101595015023086
+;
+entry:
+  %heap = call i256 @llvm.evm.memoryguard(i256 128)
+  %first = add i256 %heap, 64
+  %second = add i256 %heap, 96
+  %first_ptr = inttoptr i256 %first to ptr addrspace(1)
+  %second_ptr = inttoptr i256 %second to ptr addrspace(1)
+  store i256 304594385234, ptr addrspace(1) %first_ptr, align 32
+  store i256 56457598675863654, ptr addrspace(1) %second_ptr, align 32
+  %hash = call i256 @llvm.evm.sha3(ptr addrspace(1) %first_ptr, i256 64)
+  ret i256 %hash
+}
+
 declare i256 @llvm.evm.sha3(ptr addrspace(1), i256)
+declare i256 @llvm.evm.memoryguard(i256 immarg)

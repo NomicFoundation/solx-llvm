@@ -271,6 +271,44 @@ LLVMDiagnosticSeverity LLVMGetDiagInfoSeverity(LLVMDiagnosticInfoRef DI) {
     return severity;
 }
 
+// EVM local begin
+LLVMBool LLVMGetEVMSpillAreaSize(LLVMDiagnosticInfoRef DI, uint64_t *Size) {
+  const auto *SpillArea = dyn_cast<DiagnosticInfoEVMSpillArea>(unwrap(DI));
+  if (!SpillArea)
+    return false;
+
+  *Size = SpillArea->getSize();
+  return true;
+}
+
+namespace {
+/// Passes only the spill area to the front end and leaves every other
+/// diagnostic to the context, which exits on an error.
+class EVMSpillAreaHandler final : public DiagnosticHandler {
+  LLVMDiagnosticHandler Handler;
+
+public:
+  EVMSpillAreaHandler(LLVMDiagnosticHandler Handler, void *DiagnosticContext)
+      : DiagnosticHandler(DiagnosticContext), Handler(Handler) {}
+
+  bool handleDiagnostics(const DiagnosticInfo &DI) override {
+    if (!isa<DiagnosticInfoEVMSpillArea>(DI))
+      return false;
+
+    Handler(wrap(&DI), DiagnosticContext);
+    return true;
+  }
+};
+} // end anonymous namespace
+
+void LLVMContextSetEVMSpillAreaHandler(LLVMContextRef C,
+                                       LLVMDiagnosticHandler Handler,
+                                       void *DiagnosticContext) {
+  unwrap(C)->setDiagnosticHandler(
+      std::make_unique<EVMSpillAreaHandler>(Handler, DiagnosticContext));
+}
+// EVM local end
+
 /*===-- Operations on modules ---------------------------------------------===*/
 
 LLVMModuleRef LLVMModuleCreateWithName(const char *ModuleID) {

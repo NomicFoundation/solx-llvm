@@ -13,15 +13,31 @@
 #ifndef LLVM_LIB_TARGET_EVM_EVMALIASANALYSIS_H
 #define LLVM_LIB_TARGET_EVM_EVMALIASANALYSIS_H
 
-#include "llvm/Analysis/VMAliasAnalysis.h"
+#include "llvm/Analysis/AliasAnalysis.h"
 
 namespace llvm {
 
+class DataLayout;
+class MemoryLocation;
+
 /// EVM-specific AA result. Note that we override certain non-virtual methods
 /// from AAResultBase, as clarified in its documentation.
-class EVMAAResult : public VMAAResult {
+class EVMAAResult : public AAResultBase {
+  const DataLayout &DL;
+
 public:
-  explicit EVMAAResult(const DataLayout &DL);
+  explicit EVMAAResult(const DataLayout &DL) : DL(DL) {}
+
+  /// Handle invalidation events from the new pass manager.
+  ///
+  /// By definition, this result is stateless and so remains valid.
+  bool invalidate(Function &, const PreservedAnalyses &,
+                  FunctionAnalysisManager::Invalidator &) {
+    return false;
+  }
+
+  AliasResult alias(const MemoryLocation &LocA, const MemoryLocation &LocB,
+                    AAQueryInfo &AAQI, const Instruction *I);
 
   ModRefInfo getModRefInfo(const CallBase *Call, const MemoryLocation &Loc,
                            AAQueryInfo &AAQI);

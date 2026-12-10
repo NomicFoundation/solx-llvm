@@ -28,6 +28,9 @@
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Intrinsics.h"
+// EVM local begin
+#include "llvm/IR/IntrinsicsEVM.h"
+// EVM local end
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/Compiler.h"
@@ -1010,6 +1013,9 @@ ConstantRange ConstantRange::overflowingBinaryOp(Instruction::BinaryOps BinOp,
 
 bool ConstantRange::isIntrinsicSupported(Intrinsic::ID IntrinsicID) {
   switch (IntrinsicID) {
+  // EVM local begin
+  case Intrinsic::evm_memoryguard:
+  // EVM local end
   case Intrinsic::uadd_sat:
   case Intrinsic::usub_sat:
   case Intrinsic::sadd_sat:
@@ -1067,6 +1073,15 @@ ConstantRange ConstantRange::intrinsic(Intrinsic::ID IntrinsicID,
   }
   case Intrinsic::ctpop:
     return Ops[0].ctpop();
+  // EVM local begin
+  // memoryguard(size) is size plus the spill area. The spill area is below
+  // 2^32, fixed only in codegen.
+  case Intrinsic::evm_memoryguard: {
+    unsigned BitWidth = Ops[0].getBitWidth();
+    return Ops[0].add(ConstantRange(APInt::getZero(BitWidth),
+                                    APInt::getOneBitSet(BitWidth, 32)));
+  }
+  // EVM local end
   default:
     assert(!isIntrinsicSupported(IntrinsicID) && "Shouldn't be supported");
     llvm_unreachable("Unsupported intrinsic");
