@@ -769,6 +769,12 @@ def Yul_PrevrandaoOp : Yul_Op<"prevrandao"> {
   let assemblyFormat = "attr-dict";
 }
 
+def Yul_DifficultyOp : Yul_Op<"difficulty"> {
+  let summary = "Represents the `difficulty` call in yul";
+  let results = (outs I256:$out);
+  let assemblyFormat = "attr-dict";
+}
+
 def Yul_GasLimitOp : Yul_Op<"gaslimit"> {
   let summary = "Represents the `gaslimit` call in yul";
   let results = (outs I256:$out);
