@@ -938,15 +938,6 @@ static Value getCryptoHashLowering(OpT op, uint32_t preCompieAddr,
   return res;
 }
 
-template <typename ModOpT>
-static Value genYulModOp(ModuleOp module, ConversionPatternRewriter &r,
-                         Location loc, Value x, Value y, Value mod) {
-  evm::Builder evmB(module, r, loc);
-
-  evmB.genDivisionByZeroPanic(mod, loc);
-  return r.create<ModOpT>(loc, x, y, mod);
-}
-
 namespace {
 
 struct ShlOpLowering
@@ -1176,30 +1167,38 @@ struct CMulOpLowering
   }
 };
 
-struct AddModOpLowering
-    : public CleanedOperandsLowering<sol::AddModOp, AddModOpLowering> {
-  using Base = CleanedOperandsLowering<sol::AddModOp, AddModOpLowering>;
-  using Base::Base;
+// old codegen begin
+// (Via-IR checks the modulus for zero here, after all three operands).
+/// A templatized version of a conversion pattern for lowering addmod and
+/// mulmod ops.
+template <typename SrcOpT, typename DstOpT>
+struct ModularOpLowering : public OpConversionPattern<SrcOpT> {
+  using OpConversionPattern<SrcOpT>::OpConversionPattern;
 
-  LogicalResult rewriteCleaned(sol::AddModOp op, ConversionPatternRewriter &r,
-                               Value x, Value y, Value mod) const {
-    Location loc = op.getLoc();
-    Value result = genYulModOp<yul::AddModOp>(getModule(op), r, loc, x, y, mod);
-    r.replaceOp(op, result);
+  LogicalResult matchAndRewrite(SrcOpT op, typename SrcOpT::Adaptor adaptor,
+                                ConversionPatternRewriter &r) const override {
+    r.replaceOpWithNewOp<DstOpT>(op, adaptor.getX(), adaptor.getY(),
+                                 adaptor.getMod());
     return success();
   }
 };
+// old codegen end
 
-struct MulModOpLowering
-    : public CleanedOperandsLowering<sol::MulModOp, MulModOpLowering> {
-  using Base = CleanedOperandsLowering<sol::MulModOp, MulModOpLowering>;
+struct DivisorCheckOpLowering
+    : public CleanedOperandsLowering<sol::DivisorCheckOp,
+                                     DivisorCheckOpLowering> {
+  using Base =
+      CleanedOperandsLowering<sol::DivisorCheckOp, DivisorCheckOpLowering>;
   using Base::Base;
 
-  LogicalResult rewriteCleaned(sol::MulModOp op, ConversionPatternRewriter &r,
-                               Value x, Value y, Value mod) const {
+  LogicalResult rewriteCleaned(sol::DivisorCheckOp op,
+                               ConversionPatternRewriter &r,
+                               Value value) const {
     Location loc = op.getLoc();
-    Value result = genYulModOp<yul::MulModOp>(getModule(op), r, loc, x, y, mod);
-    r.replaceOp(op, result);
+    evm::Builder evmB(getModule(op), r, loc);
+
+    evmB.genDivisionByZeroPanic(value, loc);
+    r.replaceOp(op, value);
     return success();
   }
 };
@@ -4372,25 +4371,27 @@ struct ContractOpLowering : public OpRewritePattern<sol::ContractOp> {
 
 void evm::populateArithPats(RewritePatternSet &pats, TypeConverter &tyConv) {
   pats.add<ConstantOpLowering>(pats.getContext());
-  pats.add<CastOpLowering, AddressCastOpLowering, ContractCastOpLowering,
-           EnumCastOpLowering, BytesCastOpLowering,
-           DynBytesToFixedBytesOpLowering, FixedBytesIndexOpLowering,
-           ExtFuncConstantOpLowering, ExtFuncAddrOpLowering,
-           ExtFuncSelectorOpLowering,
-           ArithBinOpLowering<sol::AddOp, yul::AddOp>,
-           ArithBinOpLowering<sol::SubOp, yul::SubOp>,
-           ArithBinOpLowering<sol::MulOp, yul::MulOp>,
-           ArithBinOpLowering<sol::AndOp, yul::AndOp>,
-           ArithBinOpLowering<sol::OrOp, yul::OrOp>,
-           ArithBinOpLowering<sol::XorOp, yul::XOrOp>, NotOpLowering,
-           // Signed div/mod use the EVM sdiv/smod ops (defined wrapping on
-           // INT_MIN/-1) rather than the arith family, whose LLVM sdiv/srem are
-           // UB on that overflow. Unsigned has no such overflow, so the arith
-           // ops are fine there (div-by-zero is guarded by genPanic).
-           DivOrModOpLowering<sol::DivOp, yul::SDivOp, yul::ArithDivOp>,
-           DivOrModOpLowering<sol::ModOp, yul::SModOp, yul::ArithModOp>,
-           ExpOpLowering, ShrOpLowering, ShlOpLowering, CmpOpLowering,
-           AddModOpLowering, MulModOpLowering>(tyConv, pats.getContext());
+  pats.add<
+      CastOpLowering, AddressCastOpLowering, ContractCastOpLowering,
+      EnumCastOpLowering, BytesCastOpLowering, DynBytesToFixedBytesOpLowering,
+      FixedBytesIndexOpLowering, ExtFuncConstantOpLowering,
+      ExtFuncAddrOpLowering, ExtFuncSelectorOpLowering,
+      ArithBinOpLowering<sol::AddOp, yul::AddOp>,
+      ArithBinOpLowering<sol::SubOp, yul::SubOp>,
+      ArithBinOpLowering<sol::MulOp, yul::MulOp>,
+      ArithBinOpLowering<sol::AndOp, yul::AndOp>,
+      ArithBinOpLowering<sol::OrOp, yul::OrOp>,
+      ArithBinOpLowering<sol::XorOp, yul::XOrOp>, NotOpLowering,
+      // Signed div/mod use the EVM sdiv/smod ops (defined wrapping on
+      // INT_MIN/-1) rather than the arith family, whose LLVM sdiv/srem are
+      // UB on that overflow. Unsigned has no such overflow, so the arith
+      // ops are fine there (div-by-zero is guarded by genPanic).
+      DivOrModOpLowering<sol::DivOp, yul::SDivOp, yul::ArithDivOp>,
+      DivOrModOpLowering<sol::ModOp, yul::SModOp, yul::ArithModOp>,
+      ExpOpLowering, ShrOpLowering, ShlOpLowering, CmpOpLowering,
+      ModularOpLowering<sol::AddModOp, yul::AddModOp>,
+      ModularOpLowering<sol::MulModOp, yul::MulModOp>, DivisorCheckOpLowering>(
+      tyConv, pats.getContext());
 }
 
 void evm::populateCheckedArithPats(RewritePatternSet &pats,

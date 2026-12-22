@@ -198,6 +198,15 @@ def Sol_NotOp : Sol_Op<"not", [Pure, SameOperandsAndResultType]> {
 def Sol_AddModOp : Sol_ModOp<"addmod">;
 def Sol_MulModOp : Sol_ModOp<"mulmod">;
 
+// Checks the modulus where legacy evaluates it, before the other operands.
+// This operation can panic.
+def Sol_DivisorCheckOp : Sol_Op<"divisor_check", [SameOperandsAndResultType]> {
+  let arguments = (ins AnyUnsignedInteger:$value);
+  let results = (outs AnyUnsignedInteger:$result);
+
+  let assemblyFormat = "$value attr-dict `:` type($result)";
+}
+
 def Sol_Keccak256Op : Sol_Op<"keccak256"> {
   let arguments = (ins Sol_AggType:$addr);
   let results = (outs Sol_FixedBytesType:$result);

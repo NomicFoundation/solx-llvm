@@ -1,7 +1,6 @@
 // RUN: mlir-opt %s --convert-sol-to-yul | FileCheck %s
 
-// A division, modulo, addmod or mulmod by a nonzero constant gets no
-// division-by-zero check.
+// A nonzero constant divisor gets no division-by-zero check.
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
@@ -22,17 +21,9 @@
 // CHECK:         yul.func_call @__sol.panic
 // CHECK:         yul.arith_sdiv %[[A]], %[[C]]
 
-// CHECK-LABEL: yul.func @mulmod
-// CHECK:       ^bb0(%[[A:.*]]: i256, %[[B:.*]]: i256):
-// CHECK-NEXT:    %[[C:.*]] = yul.constant 5
-// CHECK-NEXT:    yul.mulmod %[[A]], %[[B]], %[[C]]
-// CHECK-NEXT:    yul.func_return
-
-// CHECK-LABEL: yul.func @addmod
-// CHECK:       ^bb0(%[[A:.*]]: i256, %[[B:.*]]: i256):
-// CHECK-NEXT:    %[[C:.*]] = yul.constant 5
-// CHECK-NEXT:    yul.addmod %[[A]], %[[B]], %[[C]]
-// CHECK-NEXT:    yul.func_return
+// CHECK-LABEL: yul.func @divisor_check
+// CHECK:         %[[C:.*]] = yul.constant 5
+// CHECK-NEXT:    yul.func_return %[[C]]
 
 // CHECK-LABEL: yul.func @mod
 // CHECK:       ^bb0(%[[A:.*]]: i256):
@@ -58,22 +49,17 @@ module {
       %0 = sol.mod %arg0, %c : ui256
       sol.return %0 : ui256
     }
-    sol.func @addmod(%arg0: ui256, %arg1: ui256) -> ui256 attributes {orig_fn_type = (ui256, ui256) -> ui256, selector = 3 : i32, state_mutability = #Pure} {
+    sol.func @divisor_check() -> ui256 attributes {orig_fn_type = () -> ui256, selector = 3 : i32, state_mutability = #Pure} {
       %c = sol.constant 5 : ui256
-      %0 = sol.addmod %arg0, %arg1, %c : ui256
+      %0 = sol.divisor_check %c : ui256
       sol.return %0 : ui256
     }
-    sol.func @mulmod(%arg0: ui256, %arg1: ui256) -> ui256 attributes {orig_fn_type = (ui256, ui256) -> ui256, selector = 4 : i32, state_mutability = #Pure} {
-      %c = sol.constant 5 : ui256
-      %0 = sol.mulmod %arg0, %arg1, %c : ui256
-      sol.return %0 : ui256
-    }
-    sol.func @cdiv_minus_one(%arg0: si256) -> si256 attributes {orig_fn_type = (si256) -> si256, selector = 5 : i32, state_mutability = #Pure} {
+    sol.func @cdiv_minus_one(%arg0: si256) -> si256 attributes {orig_fn_type = (si256) -> si256, selector = 4 : i32, state_mutability = #Pure} {
       %c = sol.constant -1 : si256
       %0 = sol.cdiv %arg0, %c : si256
       sol.return %0 : si256
     }
-    sol.func @div_by_variable(%arg0: ui256, %arg1: ui256) -> ui256 attributes {orig_fn_type = (ui256, ui256) -> ui256, selector = 6 : i32, state_mutability = #Pure} {
+    sol.func @div_by_variable(%arg0: ui256, %arg1: ui256) -> ui256 attributes {orig_fn_type = (ui256, ui256) -> ui256, selector = 5 : i32, state_mutability = #Pure} {
       %0 = sol.div %arg0, %arg1 : ui256
       sol.return %0 : ui256
     }

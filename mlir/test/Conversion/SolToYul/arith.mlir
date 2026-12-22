@@ -221,10 +221,7 @@ module {
 module {
   sol.contract @C {
     // CHECK-LABEL: yul.func @addmod : (i256, i256, i256) -> i256
-    // CHECK:         %[[Z:.*]] = yul.cmp eq, %[[MOD:.*]], %{{.*}}
-    // CHECK:         yul.if %[[Z]] {
-    // CHECK:           yul.constant 18{{$}}
-    // CHECK:         %[[R:.*]] = yul.addmod %{{.*}}, %{{.*}}, %[[MOD]]
+    // CHECK:         %[[R:.*]] = yul.addmod
     // CHECK:         yul.func_return %[[R]]
     sol.func @addmod(%a: ui256, %b: ui256, %m: ui256) -> ui256 {
       %0 = sol.addmod %a, %b, %m : ui256
@@ -238,11 +235,26 @@ module {
 module {
   sol.contract @C {
     // CHECK-LABEL: yul.func @mulmod : (i256, i256, i256) -> i256
-    // CHECK:         yul.constant 18{{$}}
     // CHECK:         %[[R:.*]] = yul.mulmod
     // CHECK:         yul.func_return %[[R]]
     sol.func @mulmod(%a: ui256, %b: ui256, %m: ui256) -> ui256 {
       %0 = sol.mulmod %a, %b, %m : ui256
+      sol.return %0 : ui256
+    }
+  } {kind = #sol<ContractKind Contract>, runtime}
+}
+
+// -----
+
+module {
+  sol.contract @C {
+    // CHECK-LABEL: yul.func @divisor_check : (i256) -> i256
+    // CHECK:         %[[Z:.*]] = yul.cmp eq, %arg0, %{{.*}}
+    // CHECK:         yul.if %[[Z]] {
+    // CHECK:           yul.constant 18{{$}}
+    // CHECK:         yul.func_return %arg0
+    sol.func @divisor_check(%m: ui256) -> ui256 {
+      %0 = sol.divisor_check %m : ui256
       sol.return %0 : ui256
     }
   } {kind = #sol<ContractKind Contract>, runtime}
