@@ -420,9 +420,8 @@ class Sol_IntExpOp<string mnemonic, list<Trait> traits = []> :
 
 class Sol_ModOp<string mnemonic, list<Trait> traits = []>
     : Sol_Op<mnemonic, traits#[SameOperandsAndResultType]> {
-  let arguments = (ins AnyUnsignedInteger:$x, AnyUnsignedInteger:$y,
-      AnyUnsignedInteger:$mod);
-  let results = (outs AnyUnsignedInteger:$result);
+  let arguments = (ins UI256:$x, UI256:$y, UI256:$mod);
+  let results = (outs UI256:$result);
   let assemblyFormat = "$x `,` $y `,` $mod attr-dict `:` type($result)";
 }
 
