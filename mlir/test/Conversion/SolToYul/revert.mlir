@@ -1,7 +1,7 @@
 // RUN: mlir-opt %s --split-input-file --convert-sol-to-yul | FileCheck %s
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // revert E(a) goes through the error's helper, which stores the selector
     // and ABI-encodes the argument after it. The helper never returns, so its
@@ -29,7 +29,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // revert("error message"): Error(string), length 13.
     // CHECK-LABEL:     yul.func @revert_msg : () -> () {
@@ -50,7 +50,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // revert("<65 bytes>"): Error(string), with the bytes codecopied and a zero
     // stored right after them, since they end inside a word.
@@ -74,7 +74,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // revert()
     // CHECK-LABEL:     yul.func @revert_empty : () -> () {
@@ -88,7 +88,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // require guards the same payloads with `cond == 0`. A runtime message is
     // ABI-encoded as Error(string) by its helper: offset 32, then the length,
@@ -157,7 +157,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // A failed assert reverts with Panic(0x01) through the panic helper.
     // CHECK-LABEL: yul.func @__sol.panic : (i256) -> ()

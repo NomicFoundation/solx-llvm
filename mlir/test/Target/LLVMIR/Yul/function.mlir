@@ -40,7 +40,7 @@
 // CHECK: !0 = !{i32 1, !"evm-memoryguard-size", i256 128}
 // CHECK: !1 = !{i32 2, !"Debug Info Version", i32 3}
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Osaka>} {
   yul.object @Test {
     llvm.mlir.global private unnamed_addr constant @__data_in_code__0("data") {addr_space = 4 : i32}
 

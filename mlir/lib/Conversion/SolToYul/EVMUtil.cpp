@@ -870,9 +870,26 @@ static bool memArrayNeedsLoop(sol::ArrayType arrTy) {
 void evm::Builder::genBulkCopy(Value dstAddr, Value srcAddr, Value length,
                                sol::DataLocation srcDataLoc, Location loc,
                                bool withCleanup) {
-  if (srcDataLoc == sol::DataLocation::Memory)
-    b.create<yul::MCopyOp>(loc, dstAddr, srcAddr, length);
-  else if (srcDataLoc == sol::DataLocation::CallData)
+  if (srcDataLoc == sol::DataLocation::Memory) {
+    ModuleOp mod =
+        b.getInsertionBlock()->getParentOp()->getParentOfType<ModuleOp>();
+    if (sol::evmSupportsMcopy(mod)) {
+      b.create<yul::MCopyOp>(loc, dstAddr, srcAddr, length);
+    } else {
+      // solc's pre-Cancun copy_memory_to_memory loop, word overshoot
+      // included: the last iteration copies a whole word even when length is
+      // not a multiple of 32, and callers size destinations for whole words.
+      mlir::solgen::BuilderExt bExt(b, loc);
+      bExt.createCountedLoop(
+          bExt.genI256Const(0), length, bExt.genI256Const(32), ValueRange{},
+          [&](OpBuilder &b, Location loc, Value offset, ValueRange) {
+            Value src = b.create<yul::AddOp>(loc, srcAddr, offset);
+            Value dst = b.create<yul::AddOp>(loc, dstAddr, offset);
+            b.create<yul::MStoreOp>(loc, dst, b.create<yul::MLoadOp>(loc, src));
+            return SmallVector<Value>{};
+          });
+    }
+  } else if (srcDataLoc == sol::DataLocation::CallData)
     b.create<yul::CallDataCopyOp>(loc, dstAddr, srcAddr, length);
   else
     llvm_unreachable("Unexpected data location");
@@ -2076,22 +2093,33 @@ void evm::Builder::genClearStringStorageTailInline(Value dstAddr,
     Value dstDataArea =
         genDataAddrPtr(dstAddr, sol::DataLocation::Storage, loc);
 
-    // If the new string fits in-place (newLength < 32), all old data slots
-    // can be cleared. Otherwise, preserve the first ceil(newLength/32) slots.
-    Value deleteStart = b.create<yul::AddOp>(
-        loc, dstDataArea, bExt.genCeilDivision<32>(newLength));
+    // Clear the slot offsets [keepSlots, oldSlots) past the data area. The
+    // counts come from the lengths, so every comparison is on small numbers
+    // and nothing wraps even when the data area straddles the end of the
+    // address space. Only the final per-slot address add is modular.
+    // A growing string keeps every old slot, and the guard then clamps the
+    // count to zero.
+    Value oldSlots = bExt.genCeilDivision<32>(oldLength);
+
+    // If the new string fits in-place (newLength < 32), it uses no data
+    // slots. Otherwise, preserve the first ceil(newLength/32) slots.
+    Value keepSlots = bExt.genCeilDivision<32>(newLength);
     Value isInPlace =
         bExt.genCmp(yul::CmpPredicate::ult, newLength, bExt.genI256Const(32));
-    deleteStart =
-        b.create<yul::ArithSelectOp>(loc, isInPlace, dstDataArea, deleteStart);
+    keepSlots = b.create<yul::ArithSelectOp>(loc, isInPlace,
+                                             bExt.genI256Const(0), keepSlots);
 
-    Value deleteEnd = b.create<yul::AddOp>(loc, dstDataArea,
-                                           bExt.genCeilDivision<32>(oldLength));
+    Value numSlots = b.create<yul::SubOp>(loc, oldSlots, keepSlots);
+    Value hasTail = bExt.genCmp(yul::CmpPredicate::ugt, oldSlots, keepSlots);
+    numSlots = b.create<yul::ArithSelectOp>(loc, hasTail, numSlots,
+                                            bExt.genI256Const(0));
 
+    Value deleteStart = b.create<yul::AddOp>(loc, dstDataArea, keepSlots);
     bExt.createCountedLoop(
-        deleteStart, deleteEnd, bExt.genI256Const(1), ValueRange{},
+        bExt.genI256Const(0), numSlots, bExt.genI256Const(1), ValueRange{},
         [&](OpBuilder &b, Location loc, Value indVar, ValueRange) {
-          b.create<yul::SStoreOp>(loc, indVar, bExt.genI256Const(0, loc));
+          Value slot = b.create<yul::AddOp>(loc, deleteStart, indVar);
+          b.create<yul::SStoreOp>(loc, slot, bExt.genI256Const(0, loc));
           return SmallVector<Value>{};
         });
   }

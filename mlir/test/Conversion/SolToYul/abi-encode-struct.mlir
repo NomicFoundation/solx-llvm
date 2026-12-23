@@ -29,7 +29,7 @@
 // CHECK-NOT:     yul.for
 // CHECK-LABEL: yul.func @mem_nested : (i256) -> i256
 // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.struct$_$_ui256_$_struct$_$_ui256_$_ui256_$_string$_Memory_$_$_array$_2_ui256_$_Memory_$_$_array$_dyn_ui256_$_Memory_$_$_$_Memory_$_$_ui256_$_$_Memory_$(%arg0,
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @mem_nested(%arg0: !sol.struct<(ui256, !sol.struct<(ui256, ui256, !sol.string<Memory>, !sol.array<2 x ui256, Memory>, !sol.array<? x ui256, Memory>), Memory>, ui256), Memory>) -> !sol.string<Memory> attributes {state_mutability = #Pure} {
       %0 = sol.encode %arg0 : (!sol.struct<(ui256, !sol.struct<(ui256, ui256, !sol.string<Memory>, !sol.array<2 x ui256, Memory>, !sol.array<? x ui256, Memory>), Memory>, ui256), Memory>) -> !sol.string<Memory>
@@ -66,7 +66,7 @@ module {
 // CHECK:         yul.calldatacopy
 // CHECK-LABEL: yul.func @cd_nested : (i256) -> i256
 // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.struct$_$_ui256_$_struct$_$_ui256_$_ui256_$_string$_CallData_$_$_array$_2_ui256_$_CallData_$_$_array$_dyn_ui256_$_CallData_$_$_$_CallData_$_$_ui256_$_$_CallData_$(%arg0,
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @cd_nested(%arg0: !sol.struct<(ui256, !sol.struct<(ui256, ui256, !sol.string<CallData>, !sol.array<2 x ui256, CallData>, !sol.array<? x ui256, CallData>), CallData>, ui256), CallData>) -> !sol.string<Memory> attributes {state_mutability = #Pure} {
       %0 = sol.encode %arg0 : (!sol.struct<(ui256, !sol.struct<(ui256, ui256, !sol.string<CallData>, !sol.array<2 x ui256, CallData>, !sol.array<? x ui256, CallData>), CallData>, ui256), CallData>) -> !sol.string<Memory>
@@ -91,7 +91,7 @@ module {
 // CHECK:           yul.mstore %{{.*}}, %[[B]]
 // CHECK-LABEL: yul.func @enc_struct : (i256) -> i256
 // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.array$_2_struct$_$_ui256_$_ui256_$_$_CallData_$_$_CallData_$(%arg0,
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @enc_struct(%arg0: !sol.array<2 x !sol.struct<(ui256, ui256), CallData>, CallData>) -> !sol.string<Memory> attributes {state_mutability = #Pure} {
       %0 = sol.encode %arg0 : (!sol.array<2 x !sol.struct<(ui256, ui256), CallData>, CallData>) -> !sol.string<Memory>
@@ -143,7 +143,7 @@ module {
 // CHECK-LABEL: yul.func @storage_big_nested : () -> i256
 // CHECK:         %[[S:.*]] = yul.constant 6{{$}}
 // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.struct$_$_ui256_$_struct$_$_ui256_$_ui256_$_string$_Storage_$_$_array$_2_ui256_$_Storage_$_$_array$_dyn_ui256_$_Storage_$_$_$_Storage_$_$_ui256_$_$_Storage_$(%[[S]],
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @storageBigNested slot 6 offset 0 : !sol.struct<(ui256, !sol.struct<(ui256, ui256, !sol.string<Storage>, !sol.array<2 x ui256, Storage>, !sol.array<? x ui256, Storage>), Storage>, ui256), Storage>
     sol.func @storage_big_nested() -> !sol.string<Memory> attributes {state_mutability = #View} {
@@ -184,7 +184,7 @@ module {
 // CHECK-LABEL: yul.func @storage_packed : () -> i256
 // CHECK:         %[[S:.*]] = yul.constant 22{{$}}
 // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.struct$_$_ui128_$_ui64_$_i1_$_ui256_$_$_Storage_$(%[[S]],
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @storagePacked slot 22 offset 0 : !sol.struct<(ui128, ui64, i1, ui256), Storage>
     sol.func @storage_packed() -> !sol.string<Memory> attributes {state_mutability = #View} {

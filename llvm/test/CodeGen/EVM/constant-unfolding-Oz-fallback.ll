@@ -1,4 +1,4 @@
-; RUN: llc -O3 --debug-only=evm-constant-unfolding -evm-metadata-size=16 -evm-bytecode-sizelimit=96 < %s 2>&1 | FileCheck %s
+; RUN: llc -mattr=+cancun -O3 --debug-only=evm-constant-unfolding -evm-metadata-size=16 -evm-bytecode-sizelimit=96 < %s 2>&1 | FileCheck %s
 ; REQUIRES: asserts
 target datalayout = "E-p:256:256-i256:256:256-S256-a:256:256"
 target triple = "evm"
