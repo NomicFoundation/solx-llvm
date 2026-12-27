@@ -1,13 +1,12 @@
 // RUN: mlir-opt %s --split-input-file -sol-inline-modifiers \
 // RUN:   -mlir-print-debuginfo -mlir-print-local-scope | FileCheck %s
 
-// The code the pass generates - the result slot, its default value
-// and store, the scope wrapping the original body, the closing loads and the
-// return - is at line 0. Everything cloned from the source keeps its own
-// location. A layer's scope uses its invocation's location, and a `return`
-// gives its location to both the store of its operands and the sol.leave that
-// exits the layer. An inline assembly function cloned with its modifier gets a
-// subprogram of its own on every clone.
+// The code the pass generates - the scope wrapping the original body, the
+// closing loads and the return - is at line 0. Everything cloned from the
+// source keeps its own location. A layer's scope uses its invocation's
+// location, and a `return` gives its location to both the store of its
+// operands and the sol.leave that exits the layer. An inline assembly function
+// cloned with its modifier gets a subprogram of its own on every clone.
 
 module {
   sol.contract @Modified {
@@ -18,6 +17,10 @@ module {
       sol.return loc(#loc_modifier_return)
     } loc(#loc_modifier)
     sol.func @f(%x: ui256) -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack> loc(#loc_function)
+      %c0 = sol.constant 0 : ui256 loc(#loc_function)
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack> loc(#loc_function)
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>) loc(#loc_function)
       sol.modifier_invocation @m {
         sol.yield %x : ui256 loc(#loc_invocation)
       } loc(#loc_invocation)
@@ -37,9 +40,6 @@ module {
 #loc_return = loc("Modified.sol":9:9)
 
 // CHECK-LABEL: sol.func @f
-// CHECK:         sol.alloca {{.*}} loc("Modified.sol":0:0)
-// CHECK:         sol.constant 0 {{.*}} loc("Modified.sol":0:0)
-// CHECK:         sol.store {{.*}} loc("Modified.sol":0:0)
 // CHECK:         sol.scope {
 // CHECK:           sol.alloca {{.*}} loc("Modified.sol":4:7)
 // CHECK:           sol.store {{.*}} loc("Modified.sol":4:7)
@@ -77,12 +77,14 @@ module {
       sol.return loc(#loc_asm)
     } loc(#loc_asm)
     sol.func @first() {
+      sol.return_vars loc(#loc_asm)
       sol.modifier_invocation @m {
         sol.yield loc(#loc_asm)
       } loc(#loc_asm)
       sol.return loc(#loc_asm)
     } loc(#loc_asm)
     sol.func @second() {
+      sol.return_vars loc(#loc_asm)
       sol.modifier_invocation @m {
         sol.yield loc(#loc_asm)
       } loc(#loc_asm)

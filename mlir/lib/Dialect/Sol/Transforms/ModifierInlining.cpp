@@ -16,18 +16,19 @@
 //   that position. A modifier with N placeholders hence duplicates everything
 //   inner N times; with none, the inner layers are never emitted.
 //
-// - The function's results live in zero-initialized stack slots created once
-//   at entry and shared by every layer. Each layer is wrapped in a sol.scope;
-//   a sol.return inside it stores its operands to the slots and exits only
-//   that layer (sol.leave), so enclosing modifier code after the placeholder
-//   still runs. The single real return at the end loads the slots.
+// - The function's results live in the return variables its sol.return_vars
+//   points to, shared by every layer and by the argument evaluation, so a
+//   modifier argument assigning one sets the result even when the body does
+//   not run. Each layer is wrapped in a sol.scope; a sol.return inside it
+//   stores its operands to the return variables and exits only that layer
+//   (sol.leave), so enclosing modifier code after the placeholder still runs.
+//   The single real return at the end loads the return variables.
 //
 //===----------------------------------------------------------------------===//
 
 #include "mlir/Dialect/Sol/DebugInfo.h"
 #include "mlir/Dialect/Sol/Sol.h"
 #include "mlir/Dialect/Sol/Transforms/Passes.h"
-#include "mlir/Dialect/Sol/Utils.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/IRMapping.h"
@@ -53,8 +54,10 @@ namespace {
 /// Inlines the modifiers of one function.
 class ModifierInliner {
 public:
-  ModifierInliner(sol::FuncOp fn, ArrayRef<sol::ModifierInvocationOp> invs)
-      : fn(fn), invs(invs), generatedLoc(evm::artificialLoc(fn.getLoc())) {}
+  ModifierInliner(sol::FuncOp fn, sol::ReturnVarsOp returnVars,
+                  ArrayRef<sol::ModifierInvocationOp> invs)
+      : fn(fn), returnVars(returnVars), invs(invs),
+        generatedLoc(evm::artificialLoc(fn.getLoc())) {}
 
   void run() {
     Block &entry = fn.getBody().front();
@@ -69,22 +72,14 @@ public:
     OpBuilder b(fn.getContext());
     b.setInsertionPointToEnd(&entry);
 
-    for (Type resTy : fn.getResultTypes()) {
-      auto slot = b.create<sol::AllocaOp>(
-          generatedLoc, sol::PointerType::get(b.getContext(), resTy,
-                                              sol::DataLocation::Stack));
-      Value defaultVal = sol::genDefaultVal(b, resTy, generatedLoc);
-      b.create<sol::StoreOp>(generatedLoc, defaultVal, slot);
-      retSlots.push_back(slot);
-    }
-
     emitLayer(b, /*depth=*/0);
 
     SmallVector<Value> rets;
-    for (Value slot : retSlots)
-      rets.push_back(b.create<sol::LoadOp>(generatedLoc, slot).getResult());
+    for (Value var : returnVars.getVars())
+      rets.push_back(b.create<sol::LoadOp>(generatedLoc, var).getResult());
     b.create<sol::ReturnOp>(generatedLoc, rets);
 
+    returnVars.erase();
     for (sol::ModifierInvocationOp inv : llvm::reverse(invs))
       inv.erase();
     for (Block *blk : llvm::reverse(bodyBlks))
@@ -154,13 +149,13 @@ private:
           .Case([&](sol::ReturnOp ret) { returns.push_back(ret); });
     });
 
-    // A return exits the layer after writing the shared result slots. A
+    // A return exits the layer after writing the return variables. A
     // modifier-body `return` carries no operands and writes none, hence no
     // zip_equal.
     for (sol::ReturnOp ret : returns) {
       OpBuilder retB(ret);
-      for (auto [val, slot] : llvm::zip(ret.getOperands(), retSlots))
-        retB.create<sol::StoreOp>(ret.getLoc(), val, slot);
+      for (auto [val, var] : llvm::zip(ret.getOperands(), returnVars.getVars()))
+        retB.create<sol::StoreOp>(ret.getLoc(), val, var);
       retB.create<sol::LeaveOp>(ret.getLoc());
       ret.erase();
     }
@@ -173,13 +168,13 @@ private:
   }
 
   sol::FuncOp fn;
+  sol::ReturnVarsOp returnVars;
   ArrayRef<sol::ModifierInvocationOp> invs;
-  /// The location of the code this pass generates: the result slots,
-  /// their default stores, the closing loads and the final return. Line 0,
-  /// since no source wrote it, and without the subprogram fused onto `fn`. A
-  /// `return` cloned from the body keeps its own location.
+  /// The location of the code this pass generates: the scope wrapping the
+  /// body, the closing loads and the final return. Line 0, since no source
+  /// wrote it, and without the subprogram fused onto `fn`. A `return` cloned
+  /// from the body keeps its own location.
   Location generatedLoc;
-  SmallVector<Value> retSlots;
   SmallVector<Block *> bodyBlks;
 };
 
@@ -192,14 +187,16 @@ struct ModifierInliningPass
     if (fn.getBlocks().empty())
       return;
 
+    sol::ReturnVarsOp returnVars;
     SmallVector<sol::ModifierInvocationOp> invs;
     for (Operation &op : fn.getBlocks().front())
-      if (auto inv = dyn_cast<sol::ModifierInvocationOp>(op))
-        invs.push_back(inv);
+      TypeSwitch<Operation *>(&op)
+          .Case([&](sol::ReturnVarsOp vars) { returnVars = vars; })
+          .Case([&](sol::ModifierInvocationOp inv) { invs.push_back(inv); });
     if (invs.empty())
       return;
 
-    ModifierInliner(fn, invs).run();
+    ModifierInliner(fn, returnVars, invs).run();
   }
 
   void runOnOperation() override {

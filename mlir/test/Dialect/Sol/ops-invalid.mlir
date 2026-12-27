@@ -380,3 +380,98 @@ sol.contract @C {
     sol.return %0 : !sol.constant_string
   }
 } {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+// A modified function returns what its return variables hold.
+sol.contract @C {
+  sol.func @f() -> ui256 {
+    // expected-error @below {{'sol.return_vars' op expects a return variable for each function result}}
+    sol.return_vars
+    sol.modifier_invocation @m {
+      sol.yield
+    }
+    %c0 = sol.constant 0 : ui256
+    sol.return %c0 : ui256
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+sol.contract @C {
+  sol.func @f() -> ui256 {
+    %0 = sol.alloca : !sol.ptr<ui8, Stack>
+    // expected-error @below {{'sol.return_vars' op expects return variable #0 to point to 'ui256'}}
+    sol.return_vars(%0 : !sol.ptr<ui8, Stack>)
+    sol.modifier_invocation @m {
+      sol.yield
+    }
+    %c0 = sol.constant 0 : ui256
+    sol.return %c0 : ui256
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+// A function with modifiers has one sol.return_vars, ahead of its invocations in
+// its entry block.
+sol.contract @C {
+  sol.func @f() {
+    // expected-error @below {{'sol.modifier_invocation' op expects a sol.return_vars ahead of it}}
+    sol.modifier_invocation @m {
+      sol.yield
+    }
+    sol.return
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+sol.contract @C {
+  sol.func @f() {
+    // expected-error @below {{'sol.return_vars' op expects to be ahead of a sol.modifier_invocation in the entry block of its function}}
+    sol.return_vars
+    sol.return
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+sol.contract @C {
+  sol.func @f() {
+    sol.return
+  ^bb1:
+    // expected-error @below {{'sol.return_vars' op expects to be ahead of a sol.modifier_invocation in the entry block of its function}}
+    sol.return_vars
+    sol.modifier_invocation @m {
+      sol.yield
+    }
+    sol.return
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+sol.contract @C {
+  sol.func @f() {
+    // expected-error @below {{'sol.return_vars' op expects to be the only sol.return_vars of its function}}
+    sol.return_vars
+    sol.return_vars
+    sol.modifier_invocation @m {
+      sol.yield
+    }
+    sol.return
+  }
+} {kind = #Contract, runtime}

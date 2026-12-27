@@ -874,6 +874,44 @@ void ModifierOp::print(OpAsmPrinter &p) {
 }
 
 //===----------------------------------------------------------------------===//
+// ModifierInvocationOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult ModifierInvocationOp::verify() {
+  Block *blk = (*this)->getBlock();
+  if (llvm::none_of(llvm::make_range(blk->begin(), (*this)->getIterator()),
+                    llvm::IsaPred<ReturnVarsOp>))
+    return emitOpError("expects a sol.return_vars ahead of it");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
+// ReturnVarsOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult ReturnVarsOp::verify() {
+  auto fn = cast<FuncOp>((*this)->getParentOp());
+  ArrayRef<Type> resTys = fn.getResultTypes();
+  if (getVars().size() != resTys.size())
+    return emitOpError("expects a return variable for each function result");
+  for (auto [idx, var, resTy] : llvm::enumerate(getVars(), resTys))
+    if (cast<PointerType>(var.getType()).getPointeeType() != resTy)
+      return emitOpError("expects return variable #")
+             << idx << " to point to " << resTy;
+  if (!llvm::hasSingleElement(fn.getBody().getOps<ReturnVarsOp>()))
+    return emitOpError(
+        "expects to be the only sol.return_vars of its function");
+  Block *blk = (*this)->getBlock();
+  if (!blk->isEntryBlock() ||
+      llvm::none_of(
+          llvm::make_range(std::next((*this)->getIterator()), blk->end()),
+          llvm::IsaPred<ModifierInvocationOp>))
+    return emitOpError("expects to be ahead of a sol.modifier_invocation in "
+                       "the entry block of its function");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // FuncOp
 //===----------------------------------------------------------------------===//
 
