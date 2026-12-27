@@ -659,6 +659,7 @@ LogicalResult ObjectTranslation::emitBuiltin(Operation &op,
           .Case([](yul::TimeStampOp) { return evm_timestamp; })
           .Case([](yul::NumberOp) { return evm_number; })
           .Case([](yul::PrevrandaoOp) { return evm_difficulty; })
+          .Case([](yul::DifficultyOp) { return evm_difficulty; })
           .Case([](yul::GasLimitOp) { return evm_gaslimit; })
           .Case([](yul::CallValOp) { return evm_callvalue; })
           .Case([](yul::CallDataSizeOp) { return evm_calldatasize; })

@@ -1,7 +1,7 @@
 // RUN: mlir-opt %s --split-input-file --convert-sol-to-yul | FileCheck %s
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // The argument is encoded by the tuple helper after the selector.
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.ui256 : (i256, i256) -> i256
@@ -33,7 +33,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // A view caller uses staticcall with a 96-byte return buffer, reverts on
     // less return data than that, then decodes three words from it through
@@ -78,7 +78,7 @@ module {
 // then the whole returndata is copied into the buffer and decoded.
 
 #View = #sol<StateMutability View>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // uint8[] calldata is re-encoded element-wise by the tuple helper,
     // validating each element.
@@ -109,7 +109,7 @@ module {
 // -----
 
 #View = #sol<StateMutability View>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.string$_Storage_$ : (i256, i256) -> i256
     // CHECK:       ^bb0(%[[SLOT:.*]]: i256, %[[HEAD:.*]]: i256):
@@ -133,7 +133,7 @@ module {
 // -----
 
 #View = #sol<StateMutability View>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // The decoder allocates the struct and its array and copies the words in
     // bulk instead of looping over them.
@@ -175,7 +175,7 @@ module {
 // -----
 
 #View = #sol<StateMutability View>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // A static array result is decoded from the return data in memory, which
     // the call reserves.
@@ -199,7 +199,7 @@ module {
 // -----
 
 #View = #sol<StateMutability View>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // A scalar beside a static array does not spare the reservation the array
     // is decoded from.
@@ -223,7 +223,7 @@ module {
 // -----
 
 #View = #sol<StateMutability View>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_decode_tuple.memory.string$_Memory_$ : (i256, i256) -> i256
     // CHECK:         %[[STR:.*]] = yul.func_call @__sol.alloc(
@@ -255,7 +255,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Through an external function pointer, the target and selector come from the
     // {address, selector} pair; a non-view pointer lowers to call with zero value.
@@ -283,7 +283,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @g(%x: ui256) {
       sol.return
@@ -321,7 +321,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @call :
     // CHECK:         %[[SEL:.*]] = yul.constant 3415689514

@@ -24,7 +24,7 @@
 // CHECK:         %[[R:.*]]:2 = yul.func_call @__sol.abi_decode_tuple.memory.ui256.string$_Memory_$(%[[DATA]], %[[DEND]])
 // CHECK:         yul.func_return %[[R]]#0, %[[R]]#1 : i256, i256
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.func @f(%arg0: !sol.string<Memory>) -> (ui256, !sol.string<Memory>) {
       %0:2 = sol.decode %arg0 : !sol.string<Memory> -> ui256, !sol.string<Memory>

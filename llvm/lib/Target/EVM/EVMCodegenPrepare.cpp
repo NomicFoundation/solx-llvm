@@ -14,6 +14,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/DataLayout.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
@@ -21,8 +23,11 @@
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/IntrinsicsEVM.h"
 #include "llvm/Pass.h"
+#include "llvm/Transforms/Utils/LowerMemIntrinsics.h"
 
 #include "EVM.h"
+#include "EVMSubtarget.h"
+#include "EVMTargetMachine.h"
 
 using namespace llvm;
 
@@ -47,6 +52,8 @@ public:
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.addRequired<TargetPassConfig>();
+    AU.addRequired<TargetTransformInfoWrapperPass>();
     FunctionPass::getAnalysisUsage(AU);
   }
 
@@ -106,17 +113,34 @@ void EVMCodegenPrepare::processMemTransfer(MemTransferInst *M) {
 }
 
 bool EVMCodegenPrepare::runOnFunction(Function &F) {
-  bool Changed = false;
-  for (auto &BB : F) {
-    for (auto &I : BB) {
-      if (auto *M = dyn_cast<MemTransferInst>(&I)) {
-        processMemTransfer(M);
-        Changed = true;
-      }
+  SmallVector<MemTransferInst *, 8> Transfers;
+  for (auto &BB : F)
+    for (auto &I : BB)
+      if (auto *M = dyn_cast<MemTransferInst>(&I))
+        Transfers.push_back(M);
+
+  if (Transfers.empty())
+    return false;
+
+  const auto &TM = getAnalysis<TargetPassConfig>().getTM<EVMTargetMachine>();
+  const bool HasMcopy = TM.getSubtargetImpl(F)->hasMcopy();
+  const TargetTransformInfo &TTI =
+      getAnalysis<TargetTransformInfoWrapperPass>().getTTI(F);
+
+  for (MemTransferInst *M : Transfers) {
+    if (!HasMcopy && M->getDestAddressSpace() == EVMAS::AS_HEAP &&
+        M->getSourceAddressSpace() == EVMAS::AS_HEAP) {
+      if (auto *Memcpy = dyn_cast<MemCpyInst>(M))
+        expandMemCpyAsLoop(Memcpy, TTI);
+      else
+        expandMemMoveAsLoop(cast<MemMoveInst>(M), TTI);
+      M->eraseFromParent();
+      continue;
     }
+    processMemTransfer(M);
   }
 
-  return Changed;
+  return true;
 }
 
 FunctionPass *llvm::createEVMCodegenPreparePass() {

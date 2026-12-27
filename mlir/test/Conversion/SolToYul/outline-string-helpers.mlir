@@ -91,7 +91,15 @@ module attributes {llvm.data_layout = "E-p:256:256-i256:256:256-S256-a:256:256",
 // CHECK:           yul.func_call @__sol.storage_string_length(
 // CHECK:           yul.func_call @__sol.clear_storage_string_tail(
 // CHECK-LABEL:   yul.func @__sol.clear_storage_string_tail : (i256, i256, i256) -> ()
-// CHECK:           yul.sstore
+// CHECK:           %[[KEEP:.*]] = yul.arith_select
+// CHECK:           %[[DIFF:.*]] = yul.sub %[[OLD:.*]], %[[KEEP]]
+// CHECK:           %[[HASTAIL:.*]] = yul.cmp ugt, %[[OLD]], %[[KEEP]]
+// CHECK:           %[[COUNT:.*]] = yul.arith_select %[[HASTAIL]], %[[DIFF]]
+// CHECK:           %[[START:.*]] = yul.add %{{.*}}, %[[KEEP]]
+// CHECK:           yul.for
+// CHECK:           yul.cmp ult, %[[IV:.*]], %[[COUNT]]
+// CHECK:           %[[SLOT:.*]] = yul.add %[[START]], %[[IV]]
+// CHECK:           yul.sstore %[[SLOT]]
 // CHECK-LABEL:   yul.func @__sol.storage_string_length : (i256) -> i256
 // CHECK:           yul.arith_shr %arg0
 // CHECK:           yul.constant 127

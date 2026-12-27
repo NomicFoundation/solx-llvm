@@ -486,10 +486,10 @@ let mayLoad = 1 in {
         [(set GPR:$dst, (load_storage GPR:$key))],
         "SLOAD", "$dst, $key", 0x54, 100>;
 
-  defm TLOAD
-    : I<(outs GPR:$dst), (ins GPR:$key),
-        [(set GPR:$dst, (load_tstorage GPR:$key))],
-        "TLOAD", "$dst, $key", 0x5c, 100>;
+  let Predicates = [HasTransientStorage] in defm TLOAD
+      : I<(outs GPR:$dst),
+          (ins GPR:$key), [(set GPR:$dst, (load_tstorage GPR:$key))], "TLOAD",
+          "$dst, $key", 0x5c, 100>;
 }
 
 let mayStore = 1 in {
@@ -507,9 +507,10 @@ let mayStore = 1 in {
     : I<(outs), (ins GPR:$key, GPR:$val), [(store_storage GPR:$val, GPR:$key)],
         "SSTORE", "$key, $val", 0x55, 100>;
 
-  defm TSTORE
-    : I<(outs), (ins GPR:$key, GPR:$val), [(store_tstorage GPR:$val, GPR:$key)],
-        "TSTORE", "$key, $val", 0x5d, 100>;
+  let Predicates = [HasTransientStorage] in defm TSTORE
+      : I<(outs),
+          (ins GPR:$key, GPR:$val), [(store_tstorage GPR:$val, GPR:$key)],
+          "TSTORE", "$key, $val", 0x5d, 100>;
 }
 
 let mayStore = 1, mayLoad = 1 in
@@ -518,7 +519,8 @@ defm MCOPY
       "MCOPY", "$dst, $src, $size", 0x5E, 3>;
 
 def : Pat<(EVMMemcpy_heap GPR:$dst, GPR:$src, GPR:$size),
-          (MCOPY GPR:$dst, GPR:$src, GPR:$size)>;
+          (MCOPY GPR:$dst, GPR:$src, GPR:$size)>,
+      Requires<[HasMcopy]>;
 
 let hasSideEffects = 1 in {
   defm PC : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_pc))],
@@ -625,9 +627,9 @@ defm COINBASE
   : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_coinbase))],
       "COINBASE", "$dst", 0x41, 2>;
 
-defm BASEFEE
-  : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_basefee))],
-      "BASEFEE", "$dst", 0x48, 2>;
+let Predicates = [HasBaseFee] in defm BASEFEE
+    : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_basefee))], "BASEFEE",
+        "$dst", 0x48, 2>;
 
 defm CHAINID
   : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_chainid))],
@@ -641,9 +643,9 @@ defm DIFFICULTY
   : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_difficulty))],
       "DIFFICULTY", "$dst", 0x44, 2>;
 
-defm BLOBBASEFEE
-  : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_blobbasefee))],
-      "BLOBBASEFEE", "$dst", 0x4A, 2>;
+let Predicates = [HasBlobBaseFee] in defm BLOBBASEFEE
+    : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_blobbasefee))],
+        "BLOBBASEFEE", "$dst", 0x4A, 2>;
 }
 
 defm BALANCE
@@ -713,10 +715,10 @@ defm SELFBALANCE
   : I<(outs GPR:$dst), (ins), [(set GPR:$dst, (int_evm_selfbalance))],
       "SELFBALANCE", "$dst", 0x47, 5>;
 
-defm BLOBHASH
-  : I<(outs GPR:$dst), (ins GPR:$index),
-      [(set GPR:$dst, (int_evm_blobhash GPR:$index))],
-      "BLOBHASH", "$dst, $index", 0x49, 3>;
+let Predicates = [HasBlobHash] in defm BLOBHASH
+    : I<(outs GPR:$dst),
+        (ins GPR:$index), [(set GPR:$dst, (int_evm_blobhash GPR:$index))],
+        "BLOBHASH", "$dst, $index", 0x49, 3>;
 
 //===----------------------------------------------------------------------===//
 // EVM instructions for logging.

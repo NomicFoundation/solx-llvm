@@ -13,6 +13,7 @@
 #include "EVMStackifyCodeEmitter.h"
 #include "EVMStackShuffler.h"
 #include "EVMStackSolver.h"
+#include "EVMSubtarget.h"
 #include "TargetInfo/EVMTargetInfo.h"
 #include "llvm/CodeGen/LiveStacks.h"
 #include "llvm/MC/MCContext.h"
@@ -103,7 +104,8 @@ void EVMStackifyCodeEmitter::CodeEmitter::emitPOP() {
 
 void EVMStackifyCodeEmitter::CodeEmitter::emitConstant(const APInt &Val) {
   StackHeight += 1;
-  unsigned Opc = EVM::getPUSHOpcode(Val);
+  unsigned Opc =
+      EVM::getPUSHOpcode(Val, MF.getSubtarget<EVMSubtarget>().hasPush0());
   auto NewMI = BuildMI(*CurMBB, CurMBB->end(), DebugLoc(),
                        TII->get(EVM::getStackOpcode(Opc)));
   if (Opc != EVM::PUSH0)

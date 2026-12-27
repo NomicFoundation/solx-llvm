@@ -121,6 +121,8 @@ unsigned getNumBytes(mlir::Type ty);
 ///
 bool evmSupportsReturnData(ModuleOp mod);
 bool evmCanOverchargeGasForCall(ModuleOp mod);
+/// Whether the module's EVM version has MCOPY.
+bool evmSupportsMcopy(ModuleOp mod);
 /// The LLVM subtarget features of the evm version, empty for the generic
 /// subtarget.
 std::string evmTargetFeatures(ModuleOp mod);

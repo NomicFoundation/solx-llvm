@@ -7,7 +7,7 @@
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.constant_string_4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45 : (i256) -> i256
     // CHECK-NEXT:  ^bb0(%[[START:.*]]: i256):
@@ -34,7 +34,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.constant_string_8c0a2ac24a4f2dec7e1e644ab2d04079b47b53fe160f18e0075acf7628d96b6c : (i256) -> i256
     // CHECK:         %[[COPY:.*]] = yul.constant 160
@@ -54,7 +54,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.constant_string_4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45.ui256 : (i256, i256) -> i256
     // CHECK-NEXT:  ^bb0(%[[X:.*]]: i256, %[[START:.*]]: i256):
@@ -82,7 +82,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @extICall
     // CHECK:         yul.func_call @__sol.abi_encode_tuple.padded.tail.constant_string_4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45(%{{.*}}) : (i256) -> i256
@@ -100,7 +100,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.constant_string_f1918e8562236eb17adc8502332f4c9c82bc14e19bfc0aa10ab674ff75b3d2f3 : (i256) -> i256
     // CHECK:         yul.constant 45231284858326638837332416019018714005183587760015845327913118753091066265600
@@ -122,7 +122,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @emit : () -> ()
     // CHECK:         %[[TOPIC:.*]] = yul.constant 28314737293810674527488474353404243661761185637991170190359344066147653824637
@@ -142,7 +142,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @concat : (i256) -> i256
     // CHECK:         %[[MEM:.*]] = yul.mload
@@ -164,7 +164,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @hashes : () -> (i256, i256)
     // CHECK:         %[[P:.*]] = yul.mload
@@ -194,7 +194,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @bareCalls : (i256) -> ()
     // CHECK:         %[[P:.*]] = yul.mload
@@ -230,7 +230,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @s slot 0 offset 0 : !sol.string<Storage>
     // CHECK-LABEL: yul.func @__sol.copy_string.constant_string_7a6f737e43d8df6b957106ab38e3ee7356f9640efbd029c659cfb25aa1f033a1.storage : (i256) -> ()
@@ -267,7 +267,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @s slot 0 offset 0 : !sol.string<Storage>
     sol.state_var @t slot 1 offset 0 : !sol.string<Storage>
@@ -292,7 +292,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.constant_string_73a59aa6baf021b62afa97ae033a9cbbcb3b7fdc6c5d42a33073d5cbf64dc0f4 : (i256) -> i256
     // CHECK:         %[[W0:.*]] = yul.constant 44048183304486788312148433451363384677562265908331949128489393197024686584885
@@ -314,7 +314,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.constant_string_64238fc638406b78c4dd65f3ef26e183bd25bbd176b66a38fc87005b38fa840e : (i256) -> i256
     // CHECK:         %[[TAIL:.*]] = yul.add
@@ -344,7 +344,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.packed.inplace.constant_string_d7849930a0d7769a11103d8427005589757be5a87195ad088dba335b1e8fa147 : (i256) -> i256
     // CHECK-NEXT:  ^bb0(%[[DST:.*]]: i256):
@@ -369,7 +369,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @longConcat : (i256) -> i256
     // CHECK:         %[[MEM:.*]] = yul.mload
@@ -393,7 +393,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #Pure = #sol<StateMutability Pure>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @longHash : () -> i256
     // CHECK:         %[[P:.*]] = yul.mload
@@ -416,7 +416,7 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @longBareCall : (i256) -> ()
     // CHECK:         %[[P:.*]] = yul.mload

@@ -48,9 +48,9 @@ unsigned llvm::EVM::getStackOpcode(unsigned Opcode) {
   return static_cast<unsigned>(Res);
 }
 
-unsigned llvm::EVM::getPUSHOpcode(const APInt &Imm) {
+unsigned llvm::EVM::getPUSHOpcode(const APInt &Imm, bool HasPush0) {
   if (Imm.isZero())
-    return EVM::PUSH0;
+    return HasPush0 ? EVM::PUSH0 : EVM::PUSH1;
 
   const unsigned ByteWidth = alignTo(Imm.getActiveBits(), 8) / 8;
   switch (ByteWidth) {

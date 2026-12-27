@@ -11,7 +11,7 @@
 // CHECK:         yul.sload
 
 #Contract = #sol<ContractKind Contract>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @m_uint slot 0 offset 0 : !sol.mapping<ui256, ui256>
     sol.func @get_uint(%arg0: ui256) -> ui256 {
@@ -32,7 +32,7 @@ module {
 // CHECK:         %[[H:.*]] = yul.keccak256 %[[Z]], %c64_i256
 
 #Contract = #sol<ContractKind Contract>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @m_addr slot 1 offset 0 : !sol.mapping<!sol.address, ui256>
     sol.func @get_addr(%arg0: !sol.address) -> ui256 {
@@ -58,7 +58,7 @@ module {
 // CHECK:         yul.sstore
 
 #Contract = #sol<ContractKind Contract>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @m_string slot 2 offset 0 : !sol.mapping<!sol.string<Memory>, ui256>
     sol.func @set_string(%arg0: !sol.string<Memory>, %arg1: ui256) {

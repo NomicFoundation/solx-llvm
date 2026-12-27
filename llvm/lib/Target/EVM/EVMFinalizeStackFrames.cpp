@@ -16,6 +16,7 @@
 #include "EVM.h"
 #include "EVMDiagnosticInfo.h"
 #include "EVMMachineFunctionInfo.h"
+#include "EVMSubtarget.h"
 #include "MCTargetDesc/EVMMCTargetDesc.h"
 #include "TargetInfo/EVMTargetInfo.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -108,7 +109,8 @@ void EVMFinalizeStackFrames::lowerFrameAndHeapConsts(
 
   // Replaces MI with the shortest push of Value.
   auto ReplaceWithPush = [&](MachineInstr &MI, const APInt &Value) {
-    unsigned PushOpc = EVM::getPUSHOpcode(Value);
+    unsigned PushOpc =
+        EVM::getPUSHOpcode(Value, MF.getSubtarget<EVMSubtarget>().hasPush0());
     auto NewMI = BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
                          TII->get(EVM::getStackOpcode(PushOpc)));
     if (PushOpc != EVM::PUSH0)

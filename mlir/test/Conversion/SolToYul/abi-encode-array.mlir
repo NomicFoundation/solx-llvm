@@ -1,6 +1,6 @@
 // RUN: mlir-opt %s --split-input-file --convert-sol-to-yul | FileCheck %s
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Memory array elements are cleaned, not validated.
     // CHECK-LABEL: yul.func @__sol.abi_encode_array.memory.packed.inplace.array$_dyn_ui8_$_Memory_$ : (i256, i256, i256) -> i256
@@ -24,7 +24,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Packed arrays keep their 32-byte element stride.
     // CHECK-LABEL: yul.func @__sol.abi_encode_array.memory.packed.inplace.array$_dyn_ext_func_ref$_$_ui256_$returnsui256_$_$_Memory_$ : (i256, i256, i256) -> i256
@@ -47,7 +47,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Calldata array elements are validated before being encoded. Unlike packed
     // mode, the head holds the tail offset and the tail starts with the length.
@@ -79,7 +79,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.padded.tail.array$_dyn_array$_dyn_ui8_$_CallData_$_$_CallData_$ : (!llvm.struct<(i256, i256)>, i256) -> i256
     // CHECK:         } body {
@@ -107,7 +107,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Each element offset read from calldata is bounds-checked against the
     // remaining calldata, less the element's static size minus one (63 for a
@@ -142,7 +142,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Static inner arrays are encoded in place: the head is len * 128 for
     // uint[2][2][], with each uint[2] taking 64 bytes. The innermost uint[2]
@@ -183,7 +183,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Packed array elements are still padded to 32 bytes each.
     // CHECK-LABEL: yul.func @__sol.abi_encode_array.memory.padded.inplace.array$_2_ui16_$_Memory_$ : (i256, i256) -> i256
@@ -209,7 +209,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.packed.inplace.array$_3_array$_2_ui16_$_CallData_$_$_CallData_$ : (i256, i256) -> i256
     // CHECK:         %[[C3:.*]] = yul.constant 3{{$}}
@@ -235,7 +235,7 @@ module {
 
 // -----
 
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // The innermost uint256[4] is contiguous in calldata and copied whole.
     // CHECK-LABEL: yul.func @__sol.abi_encode_tuple.packed.inplace.array$_4_array$_5_array$_4_ui256_$_CallData_$_$_CallData_$_$_CallData_$ : (i256, i256) -> i256

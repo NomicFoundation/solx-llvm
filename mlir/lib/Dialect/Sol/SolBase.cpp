@@ -106,7 +106,8 @@ bool mlir::sol::shouldKeepUserRevertStrings(ModuleOp mod) {
 static EvmVersion getEvmVersion(ModuleOp mod) {
   if (auto attr = mod->getAttrOfType<EvmVersionAttr>("sol.evm_version"))
     return attr.getValue();
-  return static_cast<EvmVersion>(getMaxEnumValForEvmVersion());
+  // A module without the attribute gets the oldest supported version.
+  return EvmVersion::Istanbul;
 }
 
 bool mlir::sol::evmSupportsReturnData(ModuleOp mod) {
@@ -117,10 +118,25 @@ bool mlir::sol::evmCanOverchargeGasForCall(ModuleOp mod) {
   return getEvmVersion(mod) >= EvmVersion::TangerineWhistle;
 }
 
+bool mlir::sol::evmSupportsMcopy(ModuleOp mod) {
+  return getEvmVersion(mod) >= EvmVersion::Cancun;
+}
+
 std::string mlir::sol::evmTargetFeatures(ModuleOp mod) {
   llvm::SubtargetFeatures features;
-  if (getEvmVersion(mod) >= EvmVersion::Osaka)
+  EvmVersion version = getEvmVersion(mod);
+  // Exactly one feature, indicating the newest instruction-set level supported
+  // by this version. Istanbul, Berlin, and Paris are the backend's minimum
+  // levels and require no feature. Prague adds no new non-EOF opcodes compared
+  // to Cancun.
+  if (version >= EvmVersion::Osaka)
     features.AddFeature(llvm::EVM::getFeatureName(llvm::EVM::FeatureOsaka));
+  else if (version >= EvmVersion::Cancun)
+    features.AddFeature(llvm::EVM::getFeatureName(llvm::EVM::FeatureCancun));
+  else if (version >= EvmVersion::Shanghai)
+    features.AddFeature(llvm::EVM::getFeatureName(llvm::EVM::FeatureShanghai));
+  else if (version >= EvmVersion::London)
+    features.AddFeature(llvm::EVM::getFeatureName(llvm::EVM::FeatureLondon));
   return features.getString();
 }
 

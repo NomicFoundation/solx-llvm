@@ -78,6 +78,7 @@
 // CHECK-NEXT: %[[V23:[0-9]+]] = call i256 @llvm.evm.extcodesize(i256 %[[V0]])
 // CHECK-NEXT: %[[V24:[0-9]+]] = call i256 @llvm.evm.extcodehash(i256 %[[V0]])
 // CHECK-NEXT: %[[V25:[0-9]+]] = call i256 @llvm.evm.msize()
+// CHECK-NEXT: %[[V26:[0-9]+]] = call i256 @llvm.evm.difficulty()
 // CHECK-NEXT: ret void
 // CHECK-NEXT: }
 // CHECK-LABEL: define private void @memory(
@@ -354,6 +355,7 @@ module {
       %21 = yul.extcodesize %a
       %22 = yul.extcodehash %a
       %23 = yul.msize
+      %24 = yul.difficulty
       yul.func_return
     }
 

@@ -1,7 +1,7 @@
 // RUN: mlir-opt %s --split-input-file --convert-sol-to-yul | FileCheck %s
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // Each part is copied after the previous one; the length is stored last.
     // Fixed bytes are masked to their width and advance by it. Storage bytes
@@ -45,7 +45,7 @@ module {
 // -----
 
 #NonPayable = #sol<StateMutability NonPayable>
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     // CHECK-LABEL: yul.func @empty : () -> i256
     // CHECK:         %[[BUF:.*]] = yul.mload

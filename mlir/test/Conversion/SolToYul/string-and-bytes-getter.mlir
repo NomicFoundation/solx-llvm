@@ -17,7 +17,7 @@
 // CHECK:         yul.constant 47219736118185034978131396930477889456522225816706544572588755557152609796096
 // CHECK:         %[[ASLOT:.*]] = yul.constant 0{{$}}
 // CHECK:         yul.func_call @__sol.copy_string.memory.storage(%[[A]], %[[ASLOT]])
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @a slot 0 offset 0 : !sol.string<Storage>
     sol.func @_25() attributes {kind = #Constructor, orig_fn_type = () -> (), state_mutability = #NonPayable} {
@@ -59,7 +59,7 @@ module {
 // CHECK-LABEL: yul.func @get_a : () -> i256
 // CHECK:         %[[SLOT:.*]] = yul.constant 0
 // CHECK:         yul.func_call @__sol.clone_string.storage.memory(%[[SLOT]])
-module {
+module attributes {sol.evm_version = #sol<EvmVersion Cancun>} {
   sol.contract @C {
     sol.state_var @a slot 0 offset 0 : !sol.string<Storage>
     sol.func @get_a() -> !sol.string<Memory> attributes {orig_fn_type = () -> !sol.string<Memory>, selector = 230582047 : i32, state_mutability = #NonPayable} {

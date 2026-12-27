@@ -110,8 +110,9 @@ private:
 // to track the accumulated cost.
 class TransformationCandidate {
 public:
-  TransformationCandidate(LLVMContext &Context, const TargetInstrInfo *TII)
-      : Context(Context), TII(TII) {}
+  TransformationCandidate(LLVMContext &Context, const TargetInstrInfo *TII,
+                          bool HasPush0)
+      : Context(Context), TII(TII), HasPush0(HasPush0) {}
 
   void addShl() {
     constexpr unsigned Opc = EVM::SHL_S;
@@ -132,7 +133,7 @@ public:
   }
 
   void addImm(const APInt &Val) {
-    unsigned Opc = EVM::getStackOpcode(EVM::getPUSHOpcode(Val));
+    unsigned Opc = EVM::getStackOpcode(EVM::getPUSHOpcode(Val, HasPush0));
     CostModel.accountInstr(Opc, TII);
     BuildItems.push_back([this, Opc, Val = Val](MachineInstr &MI) {
       insertImmInstr(MI, Opc, Val);
@@ -152,6 +153,7 @@ private:
 
   LLVMContext &Context;
   const TargetInstrInfo *TII{};
+  bool HasPush0;
 
   StackCostModel CostModel;
   SmallVector<BuildFunction, 16> BuildItems;
@@ -181,8 +183,8 @@ public:
 private:
   LLVMContext *Context{};
 
-  // The 'second' field can be set to 0 or 1, indicating whether to
-  // optimize for performance or size.
+  // The 'second' field packs OptForSize in bit 0 and HasPush0 in bit 1, so
+  // functions with different EVM versions never share a transformation.
   using TransformationKey = std::pair<APInt, int>;
   DenseMap<TransformationKey, std::unique_ptr<TransformationCandidate>>
       TransformationCache;
@@ -191,7 +193,7 @@ private:
 
   const TransformationCandidate *
   findOptimalTransformation(const APInt &Imm, bool OptForSize,
-                            const TargetInstrInfo *TII);
+                            const TargetInstrInfo *TII, bool HasPush0);
 
   void reduceCodeSizeOn(unsigned Size) {
     OverallCodeReductionSize += Size;
@@ -255,8 +257,11 @@ static bool isBetterCandidate(const TransformationCandidate &A,
 
 const TransformationCandidate *
 ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
-                                            const TargetInstrInfo *TII) {
-  if (auto It = TransformationCache.find({Imm, OptForSize});
+                                            const TargetInstrInfo *TII,
+                                            bool HasPush0) {
+  const int Key =
+      static_cast<int>(OptForSize) | (static_cast<int>(HasPush0) << 1);
+  if (auto It = TransformationCache.find({Imm, Key});
       It != TransformationCache.end()) {
     LLVM_DEBUG(
         { dbgs() << "      Retrieving transformation from the cache\n"; });
@@ -306,7 +311,8 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
   //   SHL             // 1
   //
   {
-    auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+    auto Tr =
+        std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
     assert(!Val.abs().isZero());
     Tr->addImm(Val.abs() - 1);
     Tr->addNot();
@@ -338,7 +344,8 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
   //
   if (IsMask && !TrailZ) {
     assert(ValLen != 256);
-    auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+    auto Tr =
+        std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
     Tr->addImm(APInt::getZero(256));
     Tr->addNot();
     Tr->addImm(APInt(256, 256 - ValLen));
@@ -363,7 +370,8 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
   //   SHL              // 1
   //
   if (TrailZ) {
-    auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+    auto Tr =
+        std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
     Tr->addImm(Val);
     Tr->addImm(APInt(256, TrailZ));
     Tr->addShl();
@@ -387,7 +395,8 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
     //   NOT              // 1
     //
     {
-      auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+      auto Tr =
+          std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
       Tr->addImm(~Imm);
       Tr->addNot();
       Transformations.emplace_back(std::move(Tr));
@@ -412,7 +421,8 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
     //   NOT              // 1
     //
     {
-      auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+      auto Tr =
+          std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
       APInt ImmNot = ~Imm;
       unsigned Tz = ImmNot.countTrailingZeros();
       unsigned Lz = ImmNot.countLeadingZeros();
@@ -427,7 +437,8 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
 
   // 6. No transformation, leave immediate as is.
   {
-    auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+    auto Tr =
+        std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
     Tr->addImm(Imm);
     Transformations.emplace_back(std::move(Tr));
   }
@@ -452,7 +463,7 @@ ConstantUnfolder::findOptimalTransformation(const APInt &Imm, bool OptForSize,
 
   const TransformationCandidate *Tr = OptIt->get();
   [[maybe_unused]] auto Res =
-      TransformationCache.try_emplace({Imm, OptForSize}, std::move(*OptIt));
+      TransformationCache.try_emplace({Imm, Key}, std::move(*OptIt));
   assert(Res.second);
 
   return Tr;
@@ -480,10 +491,12 @@ bool ConstantUnfolder::tryToUnfoldConstant(MachineInstr &MI, bool OptForSize,
   const APInt Imm = MI.getOperand(0).getCImm()->getValue().zext(256);
   unsigned OrigSize = (alignTo(Imm.getActiveBits(), 8) / 8) + 1;
   assert(Imm.getActiveBits() > 4 * 8);
+  const bool HasPush0 = MI.getMF()->getSubtarget<EVMSubtarget>().hasPush0();
 
   // Check for the -1 value early
   if (Imm.isAllOnes()) {
-    auto Tr = std::make_unique<TransformationCandidate>(*Context, TII);
+    auto Tr =
+        std::make_unique<TransformationCandidate>(*Context, TII, HasPush0);
     Tr->addImm(APInt::getZero(256));
     Tr->addNot();
     Tr->apply(MI);
@@ -496,7 +509,7 @@ bool ConstantUnfolder::tryToUnfoldConstant(MachineInstr &MI, bool OptForSize,
   }
 
   const TransformationCandidate *OptTransformation =
-      findOptimalTransformation(Imm, OptForSize, TII);
+      findOptimalTransformation(Imm, OptForSize, TII, HasPush0);
 
   const StackCostModel &OptCost = OptTransformation->getCost();
   LLVM_DEBUG({
