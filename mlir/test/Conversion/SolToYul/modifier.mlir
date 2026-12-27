@@ -27,6 +27,7 @@ module {
       sol.return
     }
     sol.func @f(%arg0: ui256) {
+      sol.return_vars
       sol.modifier_invocation @o {
         sol.yield %arg0 : ui256
       }
@@ -54,8 +55,9 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 module {
-  // The inlined body's return values land in the result slots and leave the
-  // body scope, so the modifier's tail still runs before the function returns.
+  // The inlined body's return values land in the return variables and leave
+  // the body scope, so the modifier's tail still runs before the function
+  // returns.
   // CHECK-LABEL: yul.func @test : () -> (i256, i256)
   // CHECK:         %[[R0:.*]] = llvm.alloca
   // CHECK:         %[[R1:.*]] = llvm.alloca
@@ -76,6 +78,12 @@ module {
     sol.state_var @x slot 0 offset 0 : ui256
     sol.state_var @y slot 1 offset 0 : ui256
     sol.func @test() -> (ui256, ui256) {
+      %r0 = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0_ui256 = sol.constant 0 : ui256
+      sol.store %c0_ui256, %r0 : ui256, !sol.ptr<ui256, Stack>
+      %r1 = sol.alloca : !sol.ptr<ui256, Stack>
+      sol.store %c0_ui256, %r1 : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r0, %r1 : !sol.ptr<ui256, Stack>, !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @m {
         sol.yield
       }

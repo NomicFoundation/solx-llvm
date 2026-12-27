@@ -36,6 +36,10 @@ sol.contract @C {
 
   // CHECK-LABEL: sol.func @calls
   sol.func @calls(%a: ui256, %b: i1) -> (ui256, i1) {
+    %ra = sol.alloca : !sol.ptr<ui256, Stack>
+    %rb = sol.alloca : !sol.ptr<i1, Stack>
+    // CHECK:      sol.return_vars(%{{.*}}, %{{.*}} : !sol.ptr<ui256, Stack>, !sol.ptr<i1, Stack>){{$}}
+    sol.return_vars(%ra, %rb : !sol.ptr<ui256, Stack>, !sol.ptr<i1, Stack>)
     // CHECK:      sol.modifier_invocation @m {
     // CHECK-NEXT:   sol.yield{{$}}
     // CHECK:      sol.modifier_invocation @n {

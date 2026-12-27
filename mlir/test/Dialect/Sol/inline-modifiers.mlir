@@ -2,7 +2,7 @@
 
 // Single modifier: the invocation's argument evaluation is cloned into the
 // function, the modifier body wraps the function body, and the result flows
-// through the shared slot. All modifier ops are erased.
+// through the return variable. All modifier ops are erased.
 
 module {
   sol.contract @Basic {
@@ -14,6 +14,10 @@ module {
       sol.return
     }
     sol.func @f(%x: ui256) -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @m {
         %c1 = sol.constant 1 : ui256
         %0 = sol.cadd %x, %c1 : ui256
@@ -27,9 +31,8 @@ module {
 
 // CHECK-LABEL: sol.contract @Basic
 // CHECK:       sol.func @f(%[[X:.*]]: ui256) -> ui256
-// CHECK:         %[[SLOT:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
-// CHECK:         %[[ZERO:.*]] = sol.constant 0 : ui256
-// CHECK:         sol.store %[[ZERO]], %[[SLOT]]
+// CHECK:         %[[R:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
+// CHECK-NOT:     sol.return_vars
 // CHECK:         %[[C1:.*]] = sol.constant 1 : ui256
 // CHECK:         %[[ARG:.*]] = sol.cadd %[[X]], %[[C1]]
 // CHECK:         sol.scope {
@@ -37,13 +40,13 @@ module {
 // CHECK:           sol.store %[[ARG]], %[[PARAM]]
 // CHECK:           sol.scope {
 // CHECK:             %[[C42:.*]] = sol.constant 42 : ui256
-// CHECK:             sol.store %[[C42]], %[[SLOT]]
+// CHECK:             sol.store %[[C42]], %[[R]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           }
 // CHECK:           sol.load %[[PARAM]]
 // CHECK:           sol.leave
 // CHECK:         }
-// CHECK:         %[[RES:.*]] = sol.load %[[SLOT]]
+// CHECK:         %[[RES:.*]] = sol.load %[[R]]
 // CHECK-NEXT:    sol.return %[[RES]]
 // CHECK-NOT:   sol.modifier
 // CHECK-NOT:   sol.placeholder
@@ -66,6 +69,7 @@ module {
       sol.return
     }
     sol.func @f() {
+      sol.return_vars
       sol.modifier_invocation @m1 {
         sol.yield
       }
@@ -112,6 +116,7 @@ module {
       sol.return
     }
     sol.func @f() {
+      sol.return_vars
       sol.modifier_invocation @twice {
         sol.yield
       }
@@ -145,18 +150,24 @@ module {
 
 // -----
 
-// A modifier with no placeholder: the function body is never emitted and the
-// zero-initialized slot defaults are returned.
+// A modifier with no placeholder: the function body is never emitted, and the
+// function returns its return variable as the modifier argument left it.
 
 module {
   sol.contract @NoPlaceholder {
-    sol.modifier @gate() {
+    sol.modifier @gate(%a: ui256) {
       %c5 = sol.constant 5 : ui256
       sol.return
     }
     sol.func @f() -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @gate {
-        sol.yield
+        %c2 = sol.constant 2 : ui256
+        sol.store %c2, %r : ui256, !sol.ptr<ui256, Stack>
+        sol.yield %c2 : ui256
       }
       %c42 = sol.constant 42 : ui256
       sol.return %c42 : ui256
@@ -166,20 +177,20 @@ module {
 
 // CHECK-LABEL: sol.contract @NoPlaceholder
 // CHECK:       sol.func @f() -> ui256
-// CHECK:         %[[SLOT:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
-// CHECK:         %[[ZERO:.*]] = sol.constant 0 : ui256
-// CHECK:         sol.store %[[ZERO]], %[[SLOT]]
-// CHECK:         sol.scope {
+// CHECK:         %[[R:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
+// CHECK:         %[[C2:.*]] = sol.constant 2 : ui256
+// CHECK-NEXT:    sol.store %[[C2]], %[[R]]
+// CHECK-NEXT:    sol.scope {
 // CHECK-NEXT:      sol.constant 5
 // CHECK-NEXT:      sol.leave
 // CHECK-NEXT:    }
-// CHECK-NEXT:    %[[RES:.*]] = sol.load %[[SLOT]]
+// CHECK-NEXT:    %[[RES:.*]] = sol.load %[[R]]
 // CHECK-NEXT:    sol.return %[[RES]]
 
 // -----
 
 // A return in the modifier's own layer carries no operands: it exits the
-// layer without touching the result slots.
+// layer without touching the return variables.
 
 module {
   sol.contract @ModifierReturn {
@@ -191,6 +202,10 @@ module {
       sol.return
     }
     sol.func @f() -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @m {
         sol.yield
       }
@@ -210,7 +225,7 @@ module {
 // -----
 
 // Unreachable post-return blocks are cloned along with the body; each return
-// is rewritten to stores to the shared slots followed by a leave.
+// is rewritten to stores to the return variables followed by a leave.
 
 module {
   sol.contract @PostReturnBlocks {
@@ -219,6 +234,10 @@ module {
       sol.return
     }
     sol.func @f() -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @m {
         sol.yield
       }
@@ -233,23 +252,23 @@ module {
 
 // CHECK-LABEL: sol.contract @PostReturnBlocks
 // CHECK:       sol.func @f() -> ui256
-// CHECK:         %[[SLOT:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
+// CHECK:         %[[R:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
 // CHECK:         sol.scope {
 // CHECK:           sol.scope {
 // CHECK:             %[[C1:.*]] = sol.constant 1 : ui256
-// CHECK:             sol.store %[[C1]], %[[SLOT]]
+// CHECK:             sol.store %[[C1]], %[[R]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           ^bb1:
 // CHECK:             %[[C2:.*]] = sol.constant 2 : ui256
-// CHECK:             sol.store %[[C2]], %[[SLOT]]
+// CHECK:             sol.store %[[C2]], %[[R]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           }
 // CHECK:         }
 
 // -----
 
-// Multiple results: one default-initialized slot per result, each return
-// operand stored to its slot, and the final return loads all slots.
+// Multiple results: each return operand is stored to its return variable, and
+// the final return loads them all.
 
 module {
   sol.contract @MultiResult {
@@ -258,6 +277,13 @@ module {
       sol.return
     }
     sol.func @f() -> (ui256, ui8) {
+      %r0 = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r0 : ui256, !sol.ptr<ui256, Stack>
+      %r1 = sol.alloca : !sol.ptr<ui8, Stack>
+      %c0_ui8 = sol.constant 0 : ui8
+      sol.store %c0_ui8, %r1 : ui8, !sol.ptr<ui8, Stack>
+      sol.return_vars(%r0, %r1 : !sol.ptr<ui256, Stack>, !sol.ptr<ui8, Stack>)
       sol.modifier_invocation @m {
         sol.yield
       }
@@ -270,23 +296,19 @@ module {
 
 // CHECK-LABEL: sol.contract @MultiResult
 // CHECK:       sol.func @f() -> (ui256, ui8)
-// CHECK:         %[[SLOT0:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
-// CHECK:         %[[ZERO0:.*]] = sol.constant 0 : ui256
-// CHECK:         sol.store %[[ZERO0]], %[[SLOT0]]
-// CHECK:         %[[SLOT1:.*]] = sol.alloca : !sol.ptr<ui8, Stack>
-// CHECK:         %[[ZERO1:.*]] = sol.constant 0 : ui8
-// CHECK:         sol.store %[[ZERO1]], %[[SLOT1]]
+// CHECK:         %[[R0:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
+// CHECK:         %[[R1:.*]] = sol.alloca : !sol.ptr<ui8, Stack>
 // CHECK:         sol.scope {
 // CHECK:           sol.scope {
 // CHECK:             %[[C1:.*]] = sol.constant 1 : ui256
 // CHECK:             %[[C2:.*]] = sol.constant 2 : ui8
-// CHECK:             sol.store %[[C1]], %[[SLOT0]]
-// CHECK:             sol.store %[[C2]], %[[SLOT1]]
+// CHECK:             sol.store %[[C1]], %[[R0]]
+// CHECK:             sol.store %[[C2]], %[[R1]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           }
 // CHECK:         }
-// CHECK:         %[[RES0:.*]] = sol.load %[[SLOT0]]
-// CHECK:         %[[RES1:.*]] = sol.load %[[SLOT1]]
+// CHECK:         %[[RES0:.*]] = sol.load %[[R0]]
+// CHECK:         %[[RES1:.*]] = sol.load %[[R1]]
 // CHECK-NEXT:    sol.return %[[RES0]], %[[RES1]]
 
 // -----
@@ -306,6 +328,10 @@ module {
       sol.return
     }
     sol.func @f(%c: i1, %d: i1) -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @m {
         sol.yield %c : i1
       }
@@ -324,41 +350,45 @@ module {
 
 // CHECK-LABEL: sol.contract @NestedControlFlow
 // CHECK:       sol.func @f(%[[C:.*]]: i1, %[[D:.*]]: i1) -> ui256
-// CHECK:         %[[SLOT:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
+// CHECK:         %[[R:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
 // CHECK:         sol.scope {
 // CHECK:           sol.if %[[C]] {
 // CHECK:             sol.scope {
 // CHECK:               sol.if %[[D]] {
 // CHECK:                 %[[C2:.*]] = sol.constant 2 : ui256
-// CHECK-NEXT:            sol.store %[[C2]], %[[SLOT]]
+// CHECK-NEXT:            sol.store %[[C2]], %[[R]]
 // CHECK-NEXT:            sol.leave
 // CHECK:               ^bb1:
 // CHECK-NEXT:            sol.yield
 // CHECK:               }
 // CHECK:               %[[C3:.*]] = sol.constant 3 : ui256
-// CHECK-NEXT:          sol.store %[[C3]], %[[SLOT]]
+// CHECK-NEXT:          sol.store %[[C3]], %[[R]]
 // CHECK-NEXT:          sol.leave
 // CHECK:             }
 // CHECK:             sol.yield
 // CHECK:           }
 // CHECK:           sol.leave
 // CHECK:         }
-// CHECK:         %[[RES:.*]] = sol.load %[[SLOT]]
+// CHECK:         %[[RES:.*]] = sol.load %[[R]]
 // CHECK-NEXT:    sol.return %[[RES]]
 
 // -----
 
-// Both body copies of a two-placeholder expansion write the single shared
-// result slot.
+// Both body copies of a two-placeholder expansion write the one return
+// variable.
 
 module {
-  sol.contract @MultiplicativeSharedSlot {
+  sol.contract @MultiplicativeSharedReturnVar {
     sol.modifier @twice() {
       sol.placeholder
       sol.placeholder
       sol.return
     }
     sol.func @f() -> ui256 {
+      %r = sol.alloca : !sol.ptr<ui256, Stack>
+      %c0 = sol.constant 0 : ui256
+      sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @twice {
         sol.yield
       }
@@ -368,33 +398,33 @@ module {
   } {kind = #sol<ContractKind Contract>}
 }
 
-// CHECK-LABEL: sol.contract @MultiplicativeSharedSlot
+// CHECK-LABEL: sol.contract @MultiplicativeSharedReturnVar
 // CHECK:       sol.func @f() -> ui256
-// CHECK:         %[[SLOT:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
+// CHECK:         %[[R:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
 // CHECK:         sol.scope {
 // CHECK:           sol.scope {
 // CHECK:             %[[A:.*]] = sol.constant 9 : ui256
-// CHECK-NEXT:        sol.store %[[A]], %[[SLOT]]
+// CHECK-NEXT:        sol.store %[[A]], %[[R]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           }
 // CHECK:           sol.scope {
 // CHECK:             %[[B:.*]] = sol.constant 9 : ui256
-// CHECK-NEXT:        sol.store %[[B]], %[[SLOT]]
+// CHECK-NEXT:        sol.store %[[B]], %[[R]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           }
 // CHECK:           sol.leave
 // CHECK:         }
-// CHECK:         %[[RES:.*]] = sol.load %[[SLOT]]
+// CHECK:         %[[RES:.*]] = sol.load %[[R]]
 // CHECK-NEXT:    sol.return %[[RES]]
 
 // -----
 
 // The invocation region is not isolated: argument evaluation references (and
-// here mutates) an alloca of the enclosing function, and its clone lands in
-// the function entry ahead of the layers - the `m(r = 2)` shape.
+// here mutates) a return variable of the enclosing function, and its clone
+// lands in the function entry ahead of the layers - the `m(r = 2)` shape.
 
 module {
-  sol.contract @ArgWritesFuncSlot {
+  sol.contract @ArgWritesReturnVar {
     sol.modifier @m(%a: ui256) {
       sol.placeholder
       sol.return
@@ -403,6 +433,7 @@ module {
       %r = sol.alloca : !sol.ptr<ui256, Stack>
       %c0 = sol.constant 0 : ui256
       sol.store %c0, %r : ui256, !sol.ptr<ui256, Stack>
+      sol.return_vars(%r : !sol.ptr<ui256, Stack>)
       sol.modifier_invocation @m {
         %c2 = sol.constant 2 : ui256
         sol.store %c2, %r : ui256, !sol.ptr<ui256, Stack>
@@ -414,21 +445,20 @@ module {
   } {kind = #sol<ContractKind Contract>}
 }
 
-// CHECK-LABEL: sol.contract @ArgWritesFuncSlot
+// CHECK-LABEL: sol.contract @ArgWritesReturnVar
 // CHECK:       sol.func @f() -> ui256
 // CHECK:         %[[R:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
 // CHECK:         %[[Z:.*]] = sol.constant 0 : ui256
 // CHECK-NEXT:    sol.store %[[Z]], %[[R]]
-// CHECK:         %[[SLOT:.*]] = sol.alloca : !sol.ptr<ui256, Stack>
-// CHECK:         %[[C2:.*]] = sol.constant 2 : ui256
+// CHECK-NEXT:    %[[C2:.*]] = sol.constant 2 : ui256
 // CHECK-NEXT:    sol.store %[[C2]], %[[R]]
 // CHECK-NEXT:    sol.scope {
 // CHECK:           sol.scope {
 // CHECK:             %[[V:.*]] = sol.load %[[R]]
-// CHECK-NEXT:        sol.store %[[V]], %[[SLOT]]
+// CHECK-NEXT:        sol.store %[[V]], %[[R]]
 // CHECK-NEXT:        sol.leave
 // CHECK:           }
 // CHECK:           sol.leave
 // CHECK:         }
-// CHECK:         %[[RES:.*]] = sol.load %[[SLOT]]
+// CHECK:         %[[RES:.*]] = sol.load %[[R]]
 // CHECK-NEXT:    sol.return %[[RES]]

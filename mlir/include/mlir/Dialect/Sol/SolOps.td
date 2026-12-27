@@ -744,6 +744,22 @@ def Sol_ModifierInvocationOp : Sol_Op<"modifier_invocation", [SingleBlock]> {
   let skipDefaultBuilders = 1;
 
   let assemblyFormat = "$callee $argsRegion attr-dict";
+  let hasVerifier = 1;
+}
+
+def Sol_ReturnVarsOp : Sol_Op<"return_vars", [HasParent<"FuncOp">]> {
+  let summary = "The return variables of a function with modifiers";
+  let description = [{
+    Takes pointers to the return variables of the enclosing function, which
+    has one sol.return_vars ahead of its sol.modifier_invocation ops in its
+    entry block. Inlining the modifiers keeps the results there, so a modifier
+    argument assigning a return variable sets the result even when the body
+    does not run.
+  }];
+  let arguments = (ins Variadic<Sol_PtrType>:$vars);
+
+  let assemblyFormat = "(`(` $vars^ `:` type($vars) `)`)? attr-dict";
+  let hasVerifier = 1;
 }
 
 def Sol_ScopeOp : Sol_Op<"scope",
