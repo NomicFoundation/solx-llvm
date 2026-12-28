@@ -380,3 +380,16 @@ sol.contract @C {
     sol.return %0 : !sol.constant_string
   }
 } {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+// A code hash is a bytes32.
+sol.contract @C {
+  sol.func @f(%arg0: !sol.address) -> !sol.fixedbytes<4> {
+    // expected-error @below {{'sol.code_hash' op result #0 must be !sol.fixedbytes<32>, but got '!sol.fixedbytes<4>'}}
+    %0 = sol.code_hash %arg0 : !sol.address -> !sol.fixedbytes<4>
+    sol.return %0 : !sol.fixedbytes<4>
+  }
+} {kind = #Contract, runtime}

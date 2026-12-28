@@ -30,9 +30,9 @@ module {
     // CHECK:         %[[A:.*]] = yul.and %arg0,
     // CHECK:         %[[H:.*]] = yul.extcodehash %[[A]]
     // CHECK:         yul.func_return %[[H]] : i256
-    sol.func @code_hash(%arg0: !sol.address) -> ui256 {
-      %0 = sol.code_hash %arg0 : !sol.address -> ui256
-      sol.return %0 : ui256
+    sol.func @code_hash(%arg0: !sol.address) -> !sol.fixedbytes<32> {
+      %0 = sol.code_hash %arg0 : !sol.address -> !sol.fixedbytes<32>
+      sol.return %0 : !sol.fixedbytes<32>
     }
   } {kind = #Contract, runtime}
 }
