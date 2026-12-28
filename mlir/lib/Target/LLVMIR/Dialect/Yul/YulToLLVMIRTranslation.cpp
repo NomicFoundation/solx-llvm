@@ -19,6 +19,7 @@
 #include "mlir/Target/LLVMIR/LLVMTranslationInterface.h"
 #include "mlir/Target/LLVMIR/ModuleTranslation.h"
 #include "llvm/ADT/TypeSwitch.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InlineAsm.h"
@@ -140,6 +141,12 @@ private:
   llvm::CallInst *genIntrCall(llvm::Intrinsic::ID id,
                               ArrayRef<llvm::Value *> args,
                               ArrayRef<StringRef> metadata = {});
+  /// Calls intrinsic `id` as `genIntrCall` does, for an intrinsic whose result
+  /// is an address, so the call carries the range of 20 bytes that lets a mask
+  /// to an address fold.
+  llvm::CallInst *genAddressIntrCall(llvm::Intrinsic::ID id,
+                                     ArrayRef<llvm::Value *> args,
+                                     ArrayRef<StringRef> metadata = {});
   /// Loads an i256 from `ptr`.
   llvm::Value *genLoad(llvm::Value *ptr, unsigned alignment);
   /// Stores `val` to `ptr`.
@@ -472,6 +479,16 @@ llvm::CallInst *ObjectTranslation::genIntrCall(llvm::Intrinsic::ID id,
   return builder.CreateCall(callee, operands);
 }
 
+llvm::CallInst *
+ObjectTranslation::genAddressIntrCall(llvm::Intrinsic::ID id,
+                                      ArrayRef<llvm::Value *> args,
+                                      ArrayRef<StringRef> metadata) {
+  llvm::CallInst *call = genIntrCall(id, args, metadata);
+  call->addRangeRetAttr(llvm::ConstantRange(
+      llvm::APInt::getZero(256), llvm::APInt::getOneBitSet(256, 160)));
+  return call;
+}
+
 llvm::Value *ObjectTranslation::genLoad(llvm::Value *ptr, unsigned alignment) {
   llvm::LoadInst *load = builder.CreateLoad(i256Ty, ptr);
   load->setAlignment(llvm::Align(alignment));
@@ -643,19 +660,15 @@ LogicalResult ObjectTranslation::emitBuiltin(Operation &op,
           .Case([](yul::MulModOp) { return evm_mulmod; })
           .Case([](yul::SignExtendOp) { return evm_signextend; })
           .Case([](yul::ByteOp) { return evm_byte; })
-          .Case([](yul::AddressOp) { return evm_address; })
           .Case([](yul::BalanceOp) { return evm_balance; })
           .Case([](yul::SelfBalanceOp) { return evm_selfbalance; })
-          .Case([](yul::CallerOp) { return evm_caller; })
           .Case([](yul::GasOp) { return evm_gas; })
           .Case([](yul::ChainIdOp) { return evm_chainid; })
           .Case([](yul::BaseFeeOp) { return evm_basefee; })
           .Case([](yul::BlobBaseFeeOp) { return evm_blobbasefee; })
-          .Case([](yul::OriginOp) { return evm_origin; })
           .Case([](yul::GasPriceOp) { return evm_gasprice; })
           .Case([](yul::BlockHashOp) { return evm_blockhash; })
           .Case([](yul::BlobHashOp) { return evm_blobhash; })
-          .Case([](yul::CoinBaseOp) { return evm_coinbase; })
           .Case([](yul::TimeStampOp) { return evm_timestamp; })
           .Case([](yul::NumberOp) { return evm_number; })
           .Case([](yul::PrevrandaoOp) { return evm_difficulty; })
@@ -670,6 +683,16 @@ LogicalResult ObjectTranslation::emitBuiltin(Operation &op,
           .Default([](Operation *) { return std::nullopt; });
   if (direct)
     return mapResult(genIntrCall(*direct, lookup(op.getOperands())));
+  // The intrinsic of an operandless op whose result is an address.
+  std::optional<ID> address =
+      TypeSwitch<Operation *, std::optional<ID>>(&op)
+          .Case([](yul::AddressOp) { return evm_address; })
+          .Case([](yul::CallerOp) { return evm_caller; })
+          .Case([](yul::OriginOp) { return evm_origin; })
+          .Case([](yul::CoinBaseOp) { return evm_coinbase; })
+          .Default([](Operation *) { return std::nullopt; });
+  if (address)
+    return mapResult(genAddressIntrCall(*address, {}));
 
   // A halting op; emitOp has taken the control-flow terminators.
   if (op.hasTrait<OpTrait::IsTerminator>()) {
@@ -782,14 +805,14 @@ LogicalResult ObjectTranslation::emitBuiltin(Operation &op,
       })
       .Case([&](yul::CreateOp op) {
         llvm::Value *addr = heapPtr(op.getAddr());
-        return mapResult(genIntrCall(
+        return mapResult(genAddressIntrCall(
             evm_create, {lookup(op.getVal()), addr, lookup(op.getSize())}));
       })
       .Case([&](yul::Create2Op op) {
         llvm::Value *addr = heapPtr(op.getAddr());
-        return mapResult(genIntrCall(evm_create2, {lookup(op.getVal()), addr,
-                                                   lookup(op.getSize()),
-                                                   lookup(op.getSalt())}));
+        return mapResult(genAddressIntrCall(
+            evm_create2, {lookup(op.getVal()), addr, lookup(op.getSize()),
+                          lookup(op.getSalt())}));
       })
       .Case([&](yul::CallOp op) {
         return mapResult(genIntrCall(
@@ -829,7 +852,8 @@ LogicalResult ObjectTranslation::emitBuiltin(Operation &op,
         return mapResult(genIntrCall(evm_loadimmutable, {}, {op.getName()}));
       })
       .Case([&](yul::LinkerSymbolOp op) {
-        return mapResult(genIntrCall(evm_linkersymbol, {}, {op.getName()}));
+        return mapResult(
+            genAddressIntrCall(evm_linkersymbol, {}, {op.getName()}));
       })
       .Case([&](yul::SetImmutableOp op) {
         genIntrCall(evm_setimmutable,

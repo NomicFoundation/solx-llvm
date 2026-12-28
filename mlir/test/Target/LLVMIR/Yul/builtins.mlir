@@ -54,19 +54,19 @@
 // CHECK-NEXT: }
 // CHECK-LABEL: define private void @context(
 // CHECK-SAME: i256 %[[V0:[0-9]+]]) #{{[0-9]+}} {
-// CHECK-NEXT: %[[V2:[0-9]+]] = call i256 @llvm.evm.address()
+// CHECK-NEXT: %[[V2:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.address()
 // CHECK-NEXT: %[[V3:[0-9]+]] = call i256 @llvm.evm.balance(i256 %[[V0]])
 // CHECK-NEXT: %[[V4:[0-9]+]] = call i256 @llvm.evm.selfbalance()
-// CHECK-NEXT: %[[V5:[0-9]+]] = call i256 @llvm.evm.caller()
+// CHECK-NEXT: %[[V5:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.caller()
 // CHECK-NEXT: %[[V6:[0-9]+]] = call i256 @llvm.evm.gas()
 // CHECK-NEXT: %[[V7:[0-9]+]] = call i256 @llvm.evm.chainid()
 // CHECK-NEXT: %[[V8:[0-9]+]] = call i256 @llvm.evm.basefee()
 // CHECK-NEXT: %[[V9:[0-9]+]] = call i256 @llvm.evm.blobbasefee()
-// CHECK-NEXT: %[[V10:[0-9]+]] = call i256 @llvm.evm.origin()
+// CHECK-NEXT: %[[V10:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.origin()
 // CHECK-NEXT: %[[V11:[0-9]+]] = call i256 @llvm.evm.gasprice()
 // CHECK-NEXT: %[[V12:[0-9]+]] = call i256 @llvm.evm.blockhash(i256 %[[V0]])
 // CHECK-NEXT: %[[V13:[0-9]+]] = call i256 @llvm.evm.blobhash(i256 %[[V0]])
-// CHECK-NEXT: %[[V14:[0-9]+]] = call i256 @llvm.evm.coinbase()
+// CHECK-NEXT: %[[V14:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.coinbase()
 // CHECK-NEXT: %[[V15:[0-9]+]] = call i256 @llvm.evm.timestamp()
 // CHECK-NEXT: %[[V16:[0-9]+]] = call i256 @llvm.evm.number()
 // CHECK-NEXT: %[[V17:[0-9]+]] = call i256 @llvm.evm.difficulty()
@@ -142,9 +142,9 @@
 // CHECK-NEXT: %[[V19:[0-9]+]] = inttoptr i256 %[[V5]] to ptr addrspace(1)
 // CHECK-NEXT: %[[V20:[0-9]+]] = call i256 @llvm.evm.delegatecall(i256 %[[V0]], i256 %[[V1]], ptr addrspace(1) %[[V18]], i256 %[[V4]], ptr addrspace(1) %[[V19]], i256 %[[V6]])
 // CHECK-NEXT: %[[V21:[0-9]+]] = inttoptr i256 %[[V3]] to ptr addrspace(1)
-// CHECK-NEXT: %[[V22:[0-9]+]] = call i256 @llvm.evm.create(i256 %[[V2]], ptr addrspace(1) %[[V21]], i256 %[[V4]])
+// CHECK-NEXT: %[[V22:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.create(i256 %[[V2]], ptr addrspace(1) %[[V21]], i256 %[[V4]])
 // CHECK-NEXT: %[[V23:[0-9]+]] = inttoptr i256 %[[V3]] to ptr addrspace(1)
-// CHECK-NEXT: %[[V24:[0-9]+]] = call i256 @llvm.evm.create2(i256 %[[V2]], ptr addrspace(1) %[[V23]], i256 %[[V4]], i256 %[[V7]])
+// CHECK-NEXT: %[[V24:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.create2(i256 %[[V2]], ptr addrspace(1) %[[V23]], i256 %[[V4]], i256 %[[V7]])
 // CHECK-NEXT: ret void
 // CHECK-NEXT: }
 // CHECK-LABEL: define private void @data(
@@ -152,7 +152,7 @@
 // CHECK-NEXT: %[[V3:[0-9]+]] = call i256 @llvm.evm.dataoffset(metadata !1)
 // CHECK-NEXT: %[[V4:[0-9]+]] = call i256 @llvm.evm.datasize(metadata !1)
 // CHECK-NEXT: %[[V5:[0-9]+]] = call i256 @llvm.evm.loadimmutable(metadata !2)
-// CHECK-NEXT: %[[V6:[0-9]+]] = call i256 @llvm.evm.linkersymbol(metadata !3)
+// CHECK-NEXT: %[[V6:[0-9]+]] = call range(i256 0, 1461501637330902918203684832716283019655932542976) i256 @llvm.evm.linkersymbol(metadata !3)
 // CHECK-NEXT: call void @llvm.evm.setimmutable(i256 %[[V0]], i256 %[[V1]], metadata !2)
 // CHECK-NEXT: ret void
 // CHECK-NEXT: }

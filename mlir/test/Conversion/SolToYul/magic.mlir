@@ -300,7 +300,8 @@ module {
   sol.contract @C {
     // CHECK-LABEL: yul.func @encode_selector_literal : () -> i256
     // CHECK:         %[[SEL:.*]] = yul.arith_shl %c69443890_i256, %c224_i256
-    // CHECK:         yul.mstore %{{.*}}, %[[SEL]]
+    // CHECK:         %[[CLEAN:.*]] = yul.and %[[SEL]], %{{.*}}
+    // CHECK:         yul.mstore %{{.*}}, %[[CLEAN]]
     sol.func @encode_selector_literal() -> !sol.string<Memory> {
       %c69443890_ui32 = sol.constant 69443890 : ui32
       %0 = sol.bytes_cast %c69443890_ui32 : ui32 to !sol.fixedbytes<4>

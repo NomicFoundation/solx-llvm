@@ -66,8 +66,9 @@ module {
 // at the address and selector the pointer holds.
 // CHECK-LABEL: yul.func @k : (i256) -> i256
 // CHECK:         %[[LIB:.*]] = yul.linkersymbol "library.sol:L"
+// CHECK:         %[[CLIB:.*]] = yul.and %[[LIB]], %{{.*}}
 // CHECK:         %[[SEL:.*]] = yul.constant 3827312202
-// CHECK:         %[[REF0:.*]] = llvm.insertvalue %[[LIB]], %{{.*}}[0]
+// CHECK:         %[[REF0:.*]] = llvm.insertvalue %[[CLIB]], %{{.*}}[0]
 // CHECK:         %[[REF:.*]] = llvm.insertvalue %[[SEL]], %[[REF0]][1]
 // CHECK:         %[[GAS:.*]] = yul.gas
 // CHECK:         %[[ADDR:.*]] = llvm.extractvalue %[[REF]][0]
