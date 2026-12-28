@@ -253,6 +253,45 @@ sol.contract @C {
 
 // -----
 
+#Contract = #sol<ContractKind Contract>
+
+// An enum is cleaned at its own type by sol.cleanup.
+sol.contract @C {
+  sol.func @f(%arg0: !sol.enum<2>) -> !sol.enum<2> {
+    // expected-error @below {{'sol.enum_cast' op operand type '!sol.enum<2>' and result type '!sol.enum<2>' are cast incompatible}}
+    %0 = sol.enum_cast %arg0 : !sol.enum<2> to !sol.enum<2>
+    sol.return %0 : !sol.enum<2>
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+// A reference has no bits outside its encoding.
+sol.contract @C {
+  sol.func @f(%arg0: !sol.string<Memory>) -> !sol.string<Memory> {
+    // expected-error @below {{'sol.cleanup' op operand #0 must be}}
+    %0 = sol.cleanup %arg0 : !sol.string<Memory>
+    sol.return %0 : !sol.string<Memory>
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
+#Contract = #sol<ContractKind Contract>
+
+// An external function pointer is not cleaned at its own type.
+sol.contract @C {
+  sol.func @f(%arg0: !sol.ext_func_ref<(ui256) -> ui256>) -> !sol.ext_func_ref<(ui256) -> ui256> {
+    // expected-error @below {{'sol.cleanup' op operand #0 must be}}
+    %0 = sol.cleanup %arg0 : !sol.ext_func_ref<(ui256) -> ui256>
+    sol.return %0 : !sol.ext_func_ref<(ui256) -> ui256>
+  }
+} {kind = #Contract, runtime}
+
+// -----
+
 #NonPayable = #sol<StateMutability NonPayable>
 
 // A function is code of the contract holding it, which lowers to an object.

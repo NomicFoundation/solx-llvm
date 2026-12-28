@@ -399,6 +399,15 @@ func.func @unused_div_mod(%a: ui256, %b: ui256) {
   return
 }
 
+// An unused cleanup stays for its enum range-check panic.
+
+// CHECK-LABEL: func @unused_cleanup
+// CHECK:         sol.cleanup
+func.func @unused_cleanup(%a: !sol.enum<1>) {
+  %0 = sol.cleanup %a : !sol.enum<1>
+  return
+}
+
 // An identity folds.
 
 // CHECK-LABEL: func @identities
