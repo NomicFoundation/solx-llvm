@@ -169,12 +169,17 @@ struct DefaultFuncConstantOpLowering
   }
 };
 
+// old codegen begin
+// (Via-IR cleans on casts, not here).
 struct ExtFuncConstantOpLowering
-    : public OpConversionPattern<sol::ExtFuncConstantOp> {
-  using OpConversionPattern<sol::ExtFuncConstantOp>::OpConversionPattern;
+    : public CleanedOperandsLowering<sol::ExtFuncConstantOp,
+                                     ExtFuncConstantOpLowering> {
+  using Base = CleanedOperandsLowering<sol::ExtFuncConstantOp,
+                                       ExtFuncConstantOpLowering>;
+  using Base::Base;
 
-  LogicalResult matchAndRewrite(sol::ExtFuncConstantOp op, OpAdaptor adaptor,
-                                ConversionPatternRewriter &r) const override {
+  LogicalResult rewriteCleaned(sol::ExtFuncConstantOp op,
+                               ConversionPatternRewriter &r, Value addr) const {
     Location loc = op.getLoc();
     mlir::solgen::BuilderExt bExt(r, loc);
     auto i256Ty = r.getIntegerType(256);
@@ -182,14 +187,15 @@ struct ExtFuncConstantOpLowering
         LLVM::LLVMStructType::getLiteral(r.getContext(), {i256Ty, i256Ty});
     Value undef = r.create<LLVM::UndefOp>(loc, structTy);
     Value selector = bExt.genI256Const(op.getSelector());
-    Value withAddr = r.create<LLVM::InsertValueOp>(
-        loc, undef, adaptor.getAddr(), r.getDenseI64ArrayAttr({0}));
+    Value withAddr = r.create<LLVM::InsertValueOp>(loc, undef, addr,
+                                                   r.getDenseI64ArrayAttr({0}));
     Value full = r.create<LLVM::InsertValueOp>(loc, withAddr, selector,
                                                r.getDenseI64ArrayAttr({1}));
     r.replaceOp(op, full);
     return success();
   }
 };
+// old codegen end
 
 struct ExtFuncAddrOpLowering : public OpConversionPattern<sol::ExtFuncAddrOp> {
   using OpConversionPattern<sol::ExtFuncAddrOp>::OpConversionPattern;
@@ -2782,8 +2788,16 @@ struct EncodeOpLowering : public OpConversionPattern<sol::EncodeOp> {
 
       Value selectorAddr =
           r.create<yul::AddOp>(loc, freePtr, bExt.genI256Const(32));
-      if (!isa<sol::StringType>(selectorTy))
-        r.create<yul::MStoreOp>(loc, selectorAddr, adaptor.getSelector());
+      if (!isa<sol::StringType>(selectorTy)) {
+        Value selector = adaptor.getSelector();
+        // old codegen begin
+        // The head of a first argument overwrites the bytes the cleanup clears.
+        // (Via-IR cleans on casts, not here).
+        if (op.getIns().empty())
+          selector = evmB.genCleanup(selectorTy, selector, loc);
+        // old codegen end
+        r.create<yul::MStoreOp>(loc, selectorAddr, selector);
+      }
 
       Value tupleStart =
           r.create<yul::AddOp>(loc, selectorAddr, bExt.genI256Const(4));

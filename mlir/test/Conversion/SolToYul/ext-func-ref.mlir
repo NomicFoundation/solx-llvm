@@ -73,11 +73,12 @@ module {
 
 #Contract = #sol<ContractKind Contract>
 
-// The selector lane is left-aligned as bytes4.
+// The address lane is cleaned and the selector lane is left-aligned as bytes4.
 // CHECK-LABEL: yul.func @lanes : (i256) -> (i256, i256)
 // CHECK-NEXT:  ^bb0(%[[A:.*]]: i256):
+// CHECK:         %[[CA:.*]] = yul.and %[[A]], %c1461501637330902918203684832716283019655932542975_i256
 // CHECK:         %[[SEL:.*]] = yul.constant 230582047
-// CHECK:         %[[R0:.*]] = llvm.insertvalue %[[A]], %{{.*}}[0]
+// CHECK:         %[[R0:.*]] = llvm.insertvalue %[[CA]], %{{.*}}[0]
 // CHECK:         %[[REF:.*]] = llvm.insertvalue %[[SEL]], %[[R0]][1]
 // CHECK:         %[[ADDR:.*]] = llvm.extractvalue %[[REF]][0]
 // CHECK:         %[[S:.*]] = llvm.extractvalue %[[REF]][1]
