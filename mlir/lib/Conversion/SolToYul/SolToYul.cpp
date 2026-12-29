@@ -341,15 +341,24 @@ struct EnumCastOpLowering
 
   LogicalResult rewriteCleaned(sol::EnumCastOp op, ConversionPatternRewriter &r,
                                Value val) const {
-    // The operand cleaning has already range-checked an enum source. Only a
-    // cast that changes the type needs the check against the result type.
-    if (isa<sol::EnumType>(op.getType()) &&
-        op.getInp().getType() != op.getType()) {
+    if (isa<sol::EnumType>(op.getType())) {
       Location loc = op.getLoc();
       evm::Builder evmB(getModule(op), r, loc);
       val = evmB.genCleanup(op.getType(), val, loc);
     }
     r.replaceOp(op, val);
+    return success();
+  }
+};
+
+struct CleanupOpLowering
+    : public CleanedOperandsLowering<sol::CleanupOp, CleanupOpLowering> {
+  using Base = CleanedOperandsLowering<sol::CleanupOp, CleanupOpLowering>;
+  using Base::Base;
+
+  LogicalResult rewriteCleaned(sol::CleanupOp op, ConversionPatternRewriter &r,
+                               Value value) const {
+    r.replaceOp(op, value);
     return success();
   }
 };
@@ -4373,10 +4382,10 @@ void evm::populateArithPats(RewritePatternSet &pats, TypeConverter &tyConv) {
   pats.add<ConstantOpLowering>(pats.getContext());
   pats.add<
       CastOpLowering, AddressCastOpLowering, ContractCastOpLowering,
-      EnumCastOpLowering, BytesCastOpLowering, DynBytesToFixedBytesOpLowering,
-      FixedBytesIndexOpLowering, ExtFuncConstantOpLowering,
-      ExtFuncAddrOpLowering, ExtFuncSelectorOpLowering,
-      ArithBinOpLowering<sol::AddOp, yul::AddOp>,
+      EnumCastOpLowering, CleanupOpLowering, BytesCastOpLowering,
+      DynBytesToFixedBytesOpLowering, FixedBytesIndexOpLowering,
+      ExtFuncConstantOpLowering, ExtFuncAddrOpLowering,
+      ExtFuncSelectorOpLowering, ArithBinOpLowering<sol::AddOp, yul::AddOp>,
       ArithBinOpLowering<sol::SubOp, yul::SubOp>,
       ArithBinOpLowering<sol::MulOp, yul::MulOp>,
       ArithBinOpLowering<sol::AndOp, yul::AndOp>,

@@ -100,6 +100,7 @@ struct ConvertSolToYulPass
         sol::AddressCastOp,
         sol::ContractCastOp,
         sol::EnumCastOp,
+        sol::CleanupOp,
         sol::BytesCastOp,
         sol::DynBytesToFixedBytesOp,
         sol::FixedBytesIndexOp,

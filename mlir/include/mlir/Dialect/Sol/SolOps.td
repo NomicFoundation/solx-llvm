@@ -86,12 +86,28 @@ def Sol_ContractCastOp : Sol_Op<"contract_cast",
 }
 
 // This operation can panic.
-def Sol_EnumCastOp : Sol_Op<"enum_cast"> {
+def Sol_EnumCastOp : Sol_Op<"enum_cast",
+  [DeclareOpInterfaceMethods<CastOpInterface>]
+>{
   let arguments = (ins Sol_Int:$inp);
   let results = (outs Sol_Int:$out);
 
   let assemblyFormat = "$inp attr-dict `:` type($inp) `to` type($out)";
-  let hasVerifier = 1;
+}
+
+// Clears the bits outside the encoding of its type and range-checks an enum,
+// where legacy converts with cleanup: a call cleans no operand, and any other
+// consumer range-checks an enum only after the operands evaluated after it.
+// This operation can panic.
+def Sol_CleanupOp : Sol_Op<"cleanup", [SameOperandsAndResultType]> {
+  let arguments = (ins AnyTypeOf<[Sol_Int, Sol_AddressType, Sol_ContractType,
+                                  Sol_FixedBytesType, Sol_ByteType,
+                                  Sol_FuncRefType]>:$value);
+  let results = (outs AnyTypeOf<[Sol_Int, Sol_AddressType, Sol_ContractType,
+                                 Sol_FixedBytesType, Sol_ByteType,
+                                 Sol_FuncRefType]>:$result);
+
+  let assemblyFormat = "$value attr-dict `:` type($result)";
 }
 
 // TODO: folder
