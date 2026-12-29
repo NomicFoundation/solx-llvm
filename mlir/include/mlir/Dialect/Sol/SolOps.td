@@ -1287,9 +1287,14 @@ def Sol_CodeOp : Sol_Op<"code"> {
   }];
 }
 
+def Sol_FixedBytes32Type : Type<
+  CPred<"::llvm::isa<::mlir::sol::FixedBytesType>($_self) && "
+        "::llvm::cast<::mlir::sol::FixedBytesType>($_self).getSize() == 32">,
+  "!sol.fixedbytes<32>">;
+
 def Sol_CodeHashOp : Sol_Op<"code_hash", [Pure]> {
   let arguments = (ins Sol_AddressType:$contAddr);
-  let results = (outs UI256:$out);
+  let results = (outs Sol_FixedBytes32Type:$out);
 
   let assemblyFormat = [{
     $contAddr attr-dict `:` qualified(type($contAddr)) `->` type($out)
